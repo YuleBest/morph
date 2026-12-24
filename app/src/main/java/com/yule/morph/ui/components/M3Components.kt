@@ -95,6 +95,7 @@ fun M3SegmentedItem(
     modifier: Modifier = Modifier,
     summary: String? = null,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     containerColor: Color? = null,
@@ -107,6 +108,7 @@ fun M3SegmentedItem(
     }
     androidx.compose.material3.SegmentedListItem(
         onClick = effectiveOnClick,
+        onLongClick = onLongClick,
         enabled = enabled,
         shapes = m3SegmentedShapes(index, count),
         modifier = modifier,
