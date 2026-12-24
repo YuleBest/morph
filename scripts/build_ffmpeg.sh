@@ -305,8 +305,8 @@ REQUIRED_CONFIG_MACROS=(
   CONFIG_WEBP_MUXER
 )
 for macro in "${REQUIRED_CONFIG_MACROS[@]}"; do
-  if ! grep -q "^#define ${macro} 1\$" "$FF_BUILD/config.h"; then
-    echo "::error::FFmpeg configure dropped required component $macro (see config.log)" >&2
+  if ! grep -qE "^#define ${macro} 1[[:space:]]*\$" "$FF_BUILD/config_components.h" "$FF_BUILD/config.h"; then
+    echo "::error::FFmpeg configure dropped required component $macro (found: $(grep -h "${macro}" "$FF_BUILD/config_components.h" "$FF_BUILD/config.h" 2>/dev/null | tr '\n' ' '))" >&2
     exit 1
   fi
 done
