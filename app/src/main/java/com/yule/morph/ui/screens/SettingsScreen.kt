@@ -42,7 +42,8 @@ internal data class SettingsUiState(
     val customFontName: String,
     val monoFontEnabled: Boolean,
     val monoFontCustom: Boolean,
-    val monoFontName: String
+    val monoFontName: String,
+    val ignoringBatteryOptimizations: Boolean
 ) {
     val versionSummary: String =
         "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · arm64-v8a · 纯本地离线"
@@ -161,7 +162,8 @@ fun SettingsScreen() {
         customFontName = customFontName,
         monoFontEnabled = monoFontEnabled,
         monoFontCustom = monoFontCustom,
-        monoFontName = monoFontName
+        monoFontName = monoFontName,
+        ignoringBatteryOptimizations = ignoringBattery
     )
 
     val actions = remember(
