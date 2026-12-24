@@ -108,7 +108,7 @@ object ArchiveCodec {
                 entry.name = names[index]
                 entry.size = file.length()
                 out.putArchiveEntry(entry)
-                file.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
+                file.inputStream().use { input -> out.write(input) }
                 out.closeArchiveEntry()
             }
             out.finish()
