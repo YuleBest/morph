@@ -13,7 +13,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -32,17 +31,10 @@ import com.materialkolor.scheme.SchemeExpressive
 import com.materialkolor.scheme.SchemeNeutral
 import com.materialkolor.scheme.SchemeTonalSpot
 import com.materialkolor.scheme.SchemeVibrant
+import com.yule.morph.data.PaletteStyle
 import com.yule.morph.ui.FontOption
-import com.yule.morph.ui.LocalUiMode
-import com.yule.morph.ui.UiMode
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeColorSpec
-import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 val LocalMorphDark = staticCompositionLocalOf { false }
-val LocalBackgroundBlurEnabled = staticCompositionLocalOf { true }
 
 private val MorphM3Typography = Typography(
     bodyLarge = TextStyle(
@@ -55,22 +47,14 @@ private val MorphM3Typography = Typography(
 )
 
 @Composable
-fun appBackgroundColor(): Color =
-    if (LocalUiMode.current == UiMode.Material) {
-        androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
-    } else {
-        MiuixTheme.colorScheme.surface
-    }
+fun appBackgroundColor(): Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
 
 @Composable
 fun MorphTheme(
-    uiMode: UiMode = UiMode.Material,
     darkModeOverride: Int = -1,
-    materialMonetEnabled: Boolean = true,
-    materialSeedColor: Int = 0xFF6750A4.toInt(),
-    miuixMonetEnabled: Boolean = false,
-    miuixKeyColor: Int = 0xFF3482FF.toInt(),
-    paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TonalSpot,
+    monetEnabled: Boolean = true,
+    seedColor: Int = 0xFF6750A4.toInt(),
+    paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
     fontOption: FontOption = FontOption.GOOGLE_SANS_FLEX,
     customFontPath: String = "",
     monoFontEnabled: Boolean = false,
@@ -100,62 +84,22 @@ fun MorphTheme(
         }
     }
 
-    when (uiMode) {
-        UiMode.Material -> {
-            val m3Scheme = rememberMaterialColorScheme(
-                monetEnabled = materialMonetEnabled,
-                seedColor = materialSeedColor,
-                isDark = isDark,
-                paletteStyle = paletteStyle
-            )
-            MaterialExpressiveTheme(
-                colorScheme = m3Scheme.animateColorsAsState(),
-                motionScheme = MotionScheme.expressive(),
-                typography = typographyWithFont(MorphM3Typography, uiFontFamily)
-            ) {
-                CompositionLocalProvider(
-                    LocalUiMode provides UiMode.Material,
-                    LocalMorphDark provides isDark,
-                    LocalMonoFontFamily provides monoFontFamily
-                ) {
-                    content()
-                }
-            }
-        }
-
-        UiMode.Miuix -> {
-            val colorSchemeMode = when {
-                !miuixMonetEnabled && darkModeOverride == 0 -> ColorSchemeMode.Light
-                !miuixMonetEnabled && darkModeOverride == 1 -> ColorSchemeMode.Dark
-                !miuixMonetEnabled -> ColorSchemeMode.System
-                darkModeOverride == 0 -> ColorSchemeMode.MonetLight
-                darkModeOverride == 1 -> ColorSchemeMode.MonetDark
-                else -> ColorSchemeMode.MonetSystem
-            }
-            val controller = remember(
-                colorSchemeMode, miuixMonetEnabled, miuixKeyColor, paletteStyle, isDark
-            ) {
-                ThemeController(
-                    colorSchemeMode = colorSchemeMode,
-                    keyColor = if (miuixMonetEnabled) null else Color(miuixKeyColor),
-                    colorSpec = ThemeColorSpec.Spec2021,
-                    paletteStyle = paletteStyle,
-                    isDark = isDark
-                )
-            }
-            val baseMiuixTextStyles = MiuixTheme.textStyles
-            MiuixTheme(
-                controller = controller,
-                textStyles = miuixTextStylesWithFont(baseMiuixTextStyles, uiFontFamily)
-            ) {
-                CompositionLocalProvider(
-                    LocalUiMode provides UiMode.Miuix,
-                    LocalMorphDark provides isDark,
-                    LocalMonoFontFamily provides monoFontFamily
-                ) {
-                    content()
-                }
-            }
+    val m3Scheme = rememberMaterialColorScheme(
+        monetEnabled = monetEnabled,
+        seedColor = seedColor,
+        isDark = isDark,
+        paletteStyle = paletteStyle
+    )
+    MaterialExpressiveTheme(
+        colorScheme = m3Scheme.animateColorsAsState(),
+        motionScheme = MotionScheme.expressive(),
+        typography = typographyWithFont(MorphM3Typography, uiFontFamily)
+    ) {
+        CompositionLocalProvider(
+            LocalMorphDark provides isDark,
+            LocalMonoFontFamily provides monoFontFamily
+        ) {
+            content()
         }
     }
 }
@@ -165,18 +109,10 @@ private fun rememberMaterialColorScheme(
     monetEnabled: Boolean,
     seedColor: Int,
     isDark: Boolean,
-    paletteStyle: ThemePaletteStyle
+    paletteStyle: PaletteStyle
 ): ColorScheme {
     val context = LocalContext.current
-    val effectiveStyle = when (paletteStyle) {
-        ThemePaletteStyle.TonalSpot,
-        ThemePaletteStyle.Neutral,
-        ThemePaletteStyle.Vibrant,
-        ThemePaletteStyle.Expressive -> paletteStyle
-        else -> ThemePaletteStyle.TonalSpot
-    }
-    // True framework Monet colors when following wallpaper with TonalSpot; MaterialKolor otherwise.
-    if (monetEnabled && effectiveStyle == ThemePaletteStyle.TonalSpot) {
+    if (monetEnabled && paletteStyle == PaletteStyle.TonalSpot) {
         return remember(isDark) {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -188,14 +124,14 @@ private fun rememberMaterialColorScheme(
             Color(seedColor)
         }
     }
-    return remember(resolvedSeed, isDark, effectiveStyle) {
+    return remember(resolvedSeed, isDark, paletteStyle) {
         val seedList = listOf(Hct.fromInt(resolvedSeed.toArgb()))
         val spec = ColorSpec.SpecVersion.SPEC_2021
-        val scheme: DynamicScheme = when (effectiveStyle) {
-            ThemePaletteStyle.Neutral -> SchemeNeutral(seedList, isDark, 0.0, spec)
-            ThemePaletteStyle.Vibrant -> SchemeVibrant(seedList, isDark, 0.0, spec)
-            ThemePaletteStyle.Expressive -> SchemeExpressive(seedList, isDark, 0.0, spec)
-            else -> SchemeTonalSpot(seedList, isDark, 0.0, spec)
+        val scheme: DynamicScheme = when (paletteStyle) {
+            PaletteStyle.Neutral -> SchemeNeutral(seedList, isDark, 0.0, spec)
+            PaletteStyle.Vibrant -> SchemeVibrant(seedList, isDark, 0.0, spec)
+            PaletteStyle.Expressive -> SchemeExpressive(seedList, isDark, 0.0, spec)
+            PaletteStyle.TonalSpot -> SchemeTonalSpot(seedList, isDark, 0.0, spec)
         }
         ColorScheme(
             primary = Color(scheme.primary),

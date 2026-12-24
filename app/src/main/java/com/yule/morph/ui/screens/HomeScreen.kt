@@ -17,8 +17,6 @@ import com.yule.morph.data.SettingsRepository
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.InputInspector
-import com.yule.morph.ui.LocalUiMode
-import com.yule.morph.ui.UiMode
 import kotlinx.coroutines.launch
 
 internal data class HomeToolEntry(
@@ -219,8 +217,5 @@ fun HomeScreen(
         )
     }
 
-    when (LocalUiMode.current) {
-        UiMode.Material -> HomeMaterial(state = state, actions = actions)
-        UiMode.Miuix -> HomeMiuix(state = state, actions = actions)
-    }
+    HomeMaterial(state = state, actions = actions)
 }

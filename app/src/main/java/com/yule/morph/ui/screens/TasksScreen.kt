@@ -16,8 +16,6 @@ import com.yule.morph.job.FileActions
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.job.formatFilterTag
-import com.yule.morph.ui.LocalUiMode
-import com.yule.morph.ui.UiMode
 
 internal enum class TaskFilter(val label: String) {
     ALL("全部"),
@@ -123,8 +121,5 @@ fun TasksScreen() {
         )
     }
 
-    when (LocalUiMode.current) {
-        UiMode.Material -> TasksMaterial(state = state, actions = actions)
-        UiMode.Miuix -> TasksMiuix(state = state, actions = actions)
-    }
+    TasksMaterial(state = state, actions = actions)
 }

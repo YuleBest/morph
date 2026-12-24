@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,11 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.yule.morph.ui.FontOption
-import com.yule.morph.ui.UiMode
 import com.yule.morph.ui.components.M3ChoiceBlock
 import com.yule.morph.ui.components.M3SectionHeader
 import com.yule.morph.ui.components.M3SegmentedChoiceItem
-import com.yule.morph.ui.components.M3SegmentedControl
 import com.yule.morph.ui.components.M3SegmentedItem
 import com.yule.morph.ui.components.M3SegmentedSwitchItem
 import com.yule.morph.ui.components.MaterialPageScaffold
@@ -40,36 +38,6 @@ internal fun SettingsMaterial(
     actions: SettingsActions
 ) {
     MaterialPageScaffold(title = "设置") {
-        item(key = "ui_style") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .padding(18.dp)
-            ) {
-                Text(
-                    text = "界面风格",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (state.uiMode == UiMode.Material) "Material 3 Expressive · 色调分层与弹簧动效"
-                    else "Miuix · HyperOS 原生质感",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-                )
-                Spacer(Modifier.height(14.dp))
-                M3SegmentedControl(
-                    options = listOf("Material", "Miuix"),
-                    selectedIndex = if (state.uiMode == UiMode.Material) 0 else 1,
-                    onSelect = { idx -> actions.onUiModeChange(if (idx == 0) UiMode.Material else UiMode.Miuix) }
-                )
-            }
-        }
-
         // 外观模式
         item(key = "dark_header") { M3SectionHeader("外观模式") }
         item(key = "dark_seg") {
@@ -90,29 +58,29 @@ internal fun SettingsMaterial(
             }
         }
 
-        // 颜色与取色
+        // 主题颜色
         item(key = "color_header") { M3SectionHeader("主题颜色") }
         item(key = "color_group") {
+            val colorCount = if (state.monetEnabled) 2 else 3
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
-                val colorCount = if (state.monetEnabledForCurrentMode) 2 else 3
                 M3SegmentedSwitchItem(
                     index = 0,
                     count = colorCount,
                     title = "Monet 壁纸动态取色",
                     summary = "跟随系统壁纸生成主题色板",
-                    checked = state.monetEnabledForCurrentMode,
+                    checked = state.monetEnabled,
                     onCheckedChange = actions.onMonetChange
                 )
-                if (!state.monetEnabledForCurrentMode) {
+                if (!state.monetEnabled) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(androidx.compose.material3.ListItemDefaults.segmentedShapes(1, 3).shape)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceBright)
                             .padding(18.dp)
                     ) {
@@ -120,30 +88,22 @@ internal fun SettingsMaterial(
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             KEY_COLOR_SWATCHES.take(4).forEach { argb ->
-                                ColorDot(
-                                    argb = argb,
-                                    selected = state.currentKeyColor == argb,
-                                    onClick = { actions.onKeyColorChange(argb) }
-                                )
+                                ColorDot(argb = argb, selected = state.seedColor == argb, onClick = { actions.onSeedColorChange(argb) })
                             }
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             KEY_COLOR_SWATCHES.drop(4).forEach { argb ->
-                                ColorDot(
-                                    argb = argb,
-                                    selected = state.currentKeyColor == argb,
-                                    onClick = { actions.onKeyColorChange(argb) }
-                                )
+                                ColorDot(argb = argb, selected = state.seedColor == argb, onClick = { actions.onSeedColorChange(argb) })
                             }
                         }
                     }
                 }
                 M3SegmentedChoiceItem(
-                    index = if (state.monetEnabledForCurrentMode) 1 else 2,
+                    index = if (state.monetEnabled) 1 else 2,
                     count = colorCount,
                     title = "色板风格",
-                    selectedLabel = PALETTE_STYLE_OPTIONS.firstOrNull { it.first == state.paletteStyle }?.second?.substringBefore("（") ?: state.paletteStyle.name,
+                    selectedLabel = state.paletteStyle.label,
                     onClick = actions.onPickPaletteStyle
                 )
             }
@@ -169,7 +129,7 @@ internal fun SettingsMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
                 M3SegmentedChoiceItem(
                     index = ri++,
@@ -217,34 +177,6 @@ internal fun SettingsMaterial(
             }
         }
 
-        // 材质与模糊
-        item(key = "glass_header") { M3SectionHeader("材质与圆角（Miuix 模式生效）") }
-        item(key = "glass_group") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
-            ) {
-                M3SegmentedSwitchItem(
-                    index = 0,
-                    count = 2,
-                    title = "毛玻璃模糊",
-                    summary = if (state.shaderSupported) "Android 13+ 玻璃模糊材质" else "需 Android 13+，当前已自动降级",
-                    checked = state.backgroundBlurEnabled,
-                    onCheckedChange = actions.onBlurChange
-                )
-                M3SegmentedSwitchItem(
-                    index = 1,
-                    count = 2,
-                    title = "超椭圆圆角（Squircle）",
-                    summary = "连续曲率圆角轮廓",
-                    checked = state.squircleEnabled,
-                    onCheckedChange = actions.onSquircleChange
-                )
-            }
-        }
-
         // 后台运行
         item(key = "bg_header") { M3SectionHeader("后台运行") }
         item(key = "bg_group") {
@@ -252,7 +184,7 @@ internal fun SettingsMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
                 M3SegmentedChoiceItem(
                     index = 0,
@@ -265,8 +197,8 @@ internal fun SettingsMaterial(
                 M3SegmentedItem(
                     index = 1,
                     count = 2,
-                    title = "厂商后台运行设置",
-                    summary = "将 Morph 的后台限制设为「允许后台运行」",
+                    title = "后台运行设置",
+                    summary = "在系统设置中允许 Morph 后台运行",
                     onClick = actions.onOpenAppBatterySettings
                 )
             }
@@ -279,7 +211,7 @@ internal fun SettingsMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
                 M3SegmentedSwitchItem(
                     index = 0,
@@ -313,9 +245,8 @@ internal fun SettingsMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
-                val outSummary = outputDirSummary(state.outputTreeUri)
                 M3SegmentedChoiceItem(
                     index = 0,
                     count = 3,
@@ -327,7 +258,7 @@ internal fun SettingsMaterial(
                     index = 1,
                     count = 3,
                     title = "输出目录",
-                    summary = outSummary,
+                    summary = outputDirSummary(state.outputTreeUri),
                     onClick = actions.onPickOutputDir
                 )
                 if (!state.outputTreeUri.isNullOrBlank()) {
@@ -349,14 +280,14 @@ internal fun SettingsMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
                 M3SegmentedItem(index = 0, count = 2, title = "版本", summary = state.versionSummary)
                 M3SegmentedItem(
                     index = 1,
                     count = 2,
                     title = "开源许可",
-                    summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · MaterialKolor MIT/Apache-2.0"
+                    summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · Google Sans Flex OFL-1.1"
                 )
             }
         }

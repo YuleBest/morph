@@ -16,7 +16,6 @@ Morph 应用自身代码依据根目录 `LICENSE`（MIT + NO CLAUDE License, `MI
 
 ## Java 第三方库（离线本地处理）
 
-- **Miuix**（`top.yukonga.miuix.kmp`）：Apache License 2.0 — https://github.com/compose-miuix-ui/miuix
 - **AndroidX Compose Material 3 / Material Icons**（`androidx.compose.material3:material3`、`androidx.compose.material:material-icons-extended`，Material 3 Expressive 界面主题）：Apache License 2.0
 - **MaterialKolor**（`com.materialkolor:material-color-utilities:6.1.0`，Material 种子色色板计算）：MIT License + 上游 Material Color Utilities Apache License 2.0 — https://github.com/jordond/materialkolor
 - **AndroidX / Jetpack Compose / Kotlin**（含 `androidx.documentfile`、`androidx.exifinterface`）：Apache License 2.0

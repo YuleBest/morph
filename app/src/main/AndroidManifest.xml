@@ -2,8 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- miuix-blur declares minSdk 33; Morph guards shader usage at runtime and falls back on API 26–32. -->
-    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
     <!-- Purely offline converter: INTERNET permission is intentionally not declared. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

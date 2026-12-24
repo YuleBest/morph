@@ -32,8 +32,6 @@ import com.yule.morph.job.SubtitleParams
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.job.VectorParams
 import com.yule.morph.job.VideoMediaParams
-import com.yule.morph.ui.LocalUiMode
-import com.yule.morph.ui.UiMode
 import com.yule.morph.ui.components.AppOptionSheet
 import com.yule.morph.ui.components.OptionPickerRequest
 import com.yule.morph.ui.inputListSaver
@@ -593,10 +591,7 @@ fun ConvertSetupScreen(
         )
     }
 
-    when (LocalUiMode.current) {
-        UiMode.Material -> ConvertSetupMaterial(state = state, actions = actions)
-        UiMode.Miuix -> ConvertSetupMiuix(state = state, actions = actions)
-    }
+    ConvertSetupMaterial(state = state, actions = actions)
 
     AppOptionSheet(request = pickerRequest, onDismiss = { pickerRequest = null })
 }

@@ -2,17 +2,13 @@ package com.yule.morph.ui.screens
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.provider.Settings as AndroidSettings
-import com.yule.morph.ui.components.isIgnoringBatteryOptimizations
-import com.yule.morph.ui.components.openVendorBackgroundSettings
-import com.yule.morph.ui.components.rememberOnResumeTick
-import com.yule.morph.ui.components.requestIgnoreBatteryOptimizations
-import androidx.core.app.NotificationManagerCompat
-import android.os.Build
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,58 +17,45 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.yule.morph.BuildConfig
-import com.yule.morph.ui.FontOption
-import com.yule.morph.ui.theme.copyCustomFontToInternal
+import com.yule.morph.data.PaletteStyle
 import com.yule.morph.data.SettingsRepository
-import com.yule.morph.ui.LocalUiMode
-import com.yule.morph.ui.UiMode
+import com.yule.morph.ui.FontOption
 import com.yule.morph.ui.components.AppOptionSheet
 import com.yule.morph.ui.components.OptionPickerRequest
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import com.yule.morph.ui.components.isIgnoringBatteryOptimizations
+import com.yule.morph.ui.components.openVendorBackgroundSettings
+import com.yule.morph.ui.components.rememberOnResumeTick
+import com.yule.morph.ui.components.requestIgnoreBatteryOptimizations
+import com.yule.morph.ui.theme.copyCustomFontToInternal
 
 internal data class SettingsUiState(
-    val uiMode: UiMode,
     val darkModeOverride: Int,
-    val materialMonetEnabled: Boolean,
-    val materialSeedColor: Int,
-    val miuixMonetEnabled: Boolean,
-    val miuixKeyColor: Int,
-    val paletteStyle: ThemePaletteStyle,
-    val backgroundBlurEnabled: Boolean,
-    val squircleEnabled: Boolean,
+    val monetEnabled: Boolean,
+    val seedColor: Int,
+    val paletteStyle: PaletteStyle,
     val taskConcurrency: Int,
     val outputTreeUri: String?,
-    val shaderSupported: Boolean,
     val liveUpdateEnabled: Boolean,
     val liveUpdateSupported: Boolean,
     val canPostPromoted: Boolean,
-    val ignoringBatteryOptimizations: Boolean,
     val fontOption: FontOption,
     val customFontName: String,
     val monoFontEnabled: Boolean,
     val monoFontCustom: Boolean,
     val monoFontName: String
 ) {
-    val monetEnabledForCurrentMode: Boolean
-        get() = if (uiMode == UiMode.Material) materialMonetEnabled else miuixMonetEnabled
-
-    val currentKeyColor: Int
-        get() = if (uiMode == UiMode.Material) materialSeedColor else miuixKeyColor
-
     val versionSummary: String =
         "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · arm64-v8a · 纯本地离线"
 }
 
 internal class SettingsActions(
-    val onUiModeChange: (UiMode) -> Unit,
     val onDarkModeChange: (Int) -> Unit,
-    val onPickDarkMode: () -> Unit,
     val onMonetChange: (Boolean) -> Unit,
-    val onKeyColorChange: (Int) -> Unit,
+    val onSeedColorChange: (Int) -> Unit,
     val onPickPaletteStyle: () -> Unit,
-    val onBlurChange: (Boolean) -> Unit,
-    val onSquircleChange: (Boolean) -> Unit,
+    val onPickConcurrency: () -> Unit,
+    val onPickOutputDir: () -> Unit,
+    val onResetOutputDir: () -> Unit,
     val onLiveUpdateChange: (Boolean) -> Unit,
     val onOpenLiveUpdateSettings: () -> Unit,
     val onRequestIgnoreBattery: () -> Unit,
@@ -81,10 +64,7 @@ internal class SettingsActions(
     val onPickCustomFont: () -> Unit,
     val onMonoEnabledChange: (Boolean) -> Unit,
     val onPickMonoSource: () -> Unit,
-    val onPickMonoFont: () -> Unit,
-    val onPickConcurrency: () -> Unit,
-    val onPickOutputDir: () -> Unit,
-    val onResetOutputDir: () -> Unit
+    val onPickMonoFont: () -> Unit
 )
 
 internal val KEY_COLOR_SWATCHES: List<Int> = listOf(
@@ -98,12 +78,8 @@ internal val KEY_COLOR_SWATCHES: List<Int> = listOf(
     0xFF546E7A.toInt()  // 蓝灰
 )
 
-internal val PALETTE_STYLE_OPTIONS: List<Pair<ThemePaletteStyle, String>> = listOf(
-    ThemePaletteStyle.TonalSpot to "柔和色调（Tonal Spot）",
-    ThemePaletteStyle.Neutral to "中性简约（Neutral）",
-    ThemePaletteStyle.Vibrant to "鲜明活泼（Vibrant）",
-    ThemePaletteStyle.Expressive to "表现力（Expressive）"
-)
+internal val PALETTE_STYLE_OPTIONS: List<Pair<PaletteStyle, String>> =
+    PaletteStyle.entries.map { it to "${it.label}（${it.name}）" }
 
 internal fun outputDirSummary(uri: String?): String =
     if (uri.isNullOrBlank()) "自动分类（Music / Pictures / Download）"
@@ -113,31 +89,36 @@ internal fun outputDirSummary(uri: String?): String =
 fun SettingsScreen() {
     val context = LocalContext.current
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
-    val materialMonetEnabled by SettingsRepository.materialMonetEnabled.collectAsState()
-    val materialSeedColor by SettingsRepository.materialSeedColor.collectAsState()
-    val miuixMonetEnabled by SettingsRepository.miuixMonetEnabled.collectAsState()
-    val miuixKeyColor by SettingsRepository.miuixKeyColor.collectAsState()
+    val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
+    val seedColor by SettingsRepository.seedColor.collectAsState()
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
-    val backgroundBlurEnabled by SettingsRepository.backgroundBlurEnabled.collectAsState()
-    val squircleEnabled by SettingsRepository.squircleEnabled.collectAsState()
     val taskConcurrency by SettingsRepository.taskConcurrency.collectAsState()
     val outputTreeUri by SettingsRepository.outputTreeUri.collectAsState()
     val liveUpdateEnabled by SettingsRepository.liveUpdateEnabled.collectAsState()
-    val uiMode = LocalUiMode.current
-    val shaderSupported = isRuntimeShaderSupported()
-    val resumeTick = rememberOnResumeTick()
-    val ignoringBattery = remember(resumeTick) { isIgnoringBatteryOptimizations(context) }
     val fontOption by SettingsRepository.fontOption.collectAsState()
     val customFontName by SettingsRepository.customFontName.collectAsState()
     val monoFontEnabled by SettingsRepository.monoFontEnabled.collectAsState()
     val monoFontCustom by SettingsRepository.monoFontCustom.collectAsState()
     val monoFontName by SettingsRepository.monoFontName.collectAsState()
+
+    val resumeTick = rememberOnResumeTick()
+    val ignoringBattery = remember(resumeTick) { isIgnoringBatteryOptimizations(context) }
     val liveUpdateSupported = Build.VERSION.SDK_INT >= 36
     val canPostPromoted = remember(resumeTick, liveUpdateSupported) {
         liveUpdateSupported && NotificationManagerCompat.from(context).canPostPromotedNotifications()
     }
 
     var pickerRequest by remember { mutableStateOf<OptionPickerRequest?>(null) }
+
+    val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            SettingsRepository.setOutputTreeUri(uri.toString())
+            Toast.makeText(context, "已启用自定义输出目录", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val uiTtfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             val copied = copyCustomFontToInternal(context, uri, "ui_custom.ttf")
@@ -163,35 +144,19 @@ fun SettingsScreen() {
             }
         }
     }
-    val launchFontPicker: () -> Unit = { uiTtfLauncher.launch(arrayOf("*/*")) }
-    val launchMonoFontPickerDirect: () -> Unit = { monoTtfLauncher.launch(arrayOf("*/*")) }
-
-    val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            SettingsRepository.setOutputTreeUri(uri.toString())
-            Toast.makeText(context, "已启用自定义输出目录", Toast.LENGTH_SHORT).show()
-        }
-    }
+    val launchFontPicker: () -> Unit = remember(uiTtfLauncher) { { uiTtfLauncher.launch(arrayOf("*/*")) } }
+    val launchMonoFontPicker: () -> Unit = remember(monoTtfLauncher) { { monoTtfLauncher.launch(arrayOf("*/*")) } }
 
     val state = SettingsUiState(
-        uiMode = uiMode,
         darkModeOverride = darkModeOverride,
-        materialMonetEnabled = materialMonetEnabled,
-        materialSeedColor = materialSeedColor,
-        miuixMonetEnabled = miuixMonetEnabled,
-        miuixKeyColor = miuixKeyColor,
+        monetEnabled = monetEnabled,
+        seedColor = seedColor,
         paletteStyle = paletteStyle,
-        backgroundBlurEnabled = backgroundBlurEnabled,
-        squircleEnabled = squircleEnabled,
         taskConcurrency = taskConcurrency,
         outputTreeUri = outputTreeUri,
-        shaderSupported = shaderSupported,
         liveUpdateEnabled = liveUpdateEnabled,
         liveUpdateSupported = liveUpdateSupported,
         canPostPromoted = canPostPromoted,
-        ignoringBatteryOptimizations = ignoringBattery,
         fontOption = fontOption,
         customFontName = customFontName,
         monoFontEnabled = monoFontEnabled,
@@ -199,27 +164,14 @@ fun SettingsScreen() {
         monoFontName = monoFontName
     )
 
-    val actions = remember(context, uiMode, taskConcurrency, paletteStyle, canPostPromoted, fontOption, monoFontCustom, launchFontPicker, launchMonoFontPickerDirect) {
+    val actions = remember(
+        context, taskConcurrency, paletteStyle, canPostPromoted, fontOption, monoFontCustom,
+        launchFontPicker, launchMonoFontPicker
+    ) {
         SettingsActions(
-            onUiModeChange = { SettingsRepository.setUiMode(it) },
             onDarkModeChange = { SettingsRepository.setDarkModeOverride(it) },
-            onPickDarkMode = {
-                val labels = listOf("跟随系统", "浅色", "深色")
-                pickerRequest = OptionPickerRequest(
-                    title = "深色模式",
-                    options = labels,
-                    selectedIndex = listOf(-1, 0, 1).indexOf(SettingsRepository.darkModeOverride.value).coerceAtLeast(0),
-                    onSelect = { idx -> SettingsRepository.setDarkModeOverride(listOf(-1, 0, 1)[idx]) }
-                )
-            },
-            onMonetChange = { enabled ->
-                if (uiMode == UiMode.Material) SettingsRepository.setMaterialMonetEnabled(enabled)
-                else SettingsRepository.setMiuixMonetEnabled(enabled)
-            },
-            onKeyColorChange = { argb ->
-                if (uiMode == UiMode.Material) SettingsRepository.setMaterialSeedColor(argb)
-                else SettingsRepository.setMiuixKeyColor(argb)
-            },
+            onMonetChange = { SettingsRepository.setMonetEnabled(it) },
+            onSeedColorChange = { SettingsRepository.setSeedColor(it) },
             onPickPaletteStyle = {
                 pickerRequest = OptionPickerRequest(
                     title = "色板风格",
@@ -228,8 +180,20 @@ fun SettingsScreen() {
                     onSelect = { idx -> PALETTE_STYLE_OPTIONS.getOrNull(idx)?.first?.let { SettingsRepository.setPaletteStyle(it) } }
                 )
             },
-            onBlurChange = { SettingsRepository.setBackgroundBlurEnabled(it) },
-            onSquircleChange = { SettingsRepository.setSquircleEnabled(it) },
+            onPickConcurrency = {
+                pickerRequest = OptionPickerRequest(
+                    title = "最大并发任务数",
+                    summary = "同时处理的转换任务数量",
+                    options = listOf("1 个（省电稳妥）", "2 个（推荐）", "3 个", "4 个（高性能设备）"),
+                    selectedIndex = (taskConcurrency - 1).coerceIn(0, 3),
+                    onSelect = { idx -> SettingsRepository.setTaskConcurrency(listOf(1, 2, 3, 4)[idx]) }
+                )
+            },
+            onPickOutputDir = { treeLauncher.launch(null) },
+            onResetOutputDir = {
+                SettingsRepository.setOutputTreeUri(null)
+                Toast.makeText(context, "已恢复默认保存位置", Toast.LENGTH_SHORT).show()
+            },
             onLiveUpdateChange = { SettingsRepository.setLiveUpdateEnabled(it) },
             onOpenLiveUpdateSettings = {
                 if (Build.VERSION.SDK_INT >= 36) {
@@ -246,15 +210,6 @@ fun SettingsScreen() {
                         Toast.makeText(context, "无法打开设置页：${e.message ?: ""}", Toast.LENGTH_SHORT).show()
                     }
                 }
-            },
-            onPickConcurrency = {
-                pickerRequest = OptionPickerRequest(
-                    title = "最大并发任务数",
-                    summary = "同时处理的转换任务数量",
-                    options = listOf("1 个（省电稳妥）", "2 个（推荐）", "3 个", "4 个（高性能设备）"),
-                    selectedIndex = (taskConcurrency - 1).coerceIn(0, 3),
-                    onSelect = { idx -> SettingsRepository.setTaskConcurrency(listOf(1, 2, 3, 4)[idx]) }
-                )
             },
             onRequestIgnoreBattery = { requestIgnoreBatteryOptimizations(context) },
             onOpenAppBatterySettings = { openVendorBackgroundSettings(context) },
@@ -277,7 +232,7 @@ fun SettingsScreen() {
                     }
                 )
             },
-            onPickCustomFont = { launchFontPicker() },
+            onPickCustomFont = launchFontPicker,
             onMonoEnabledChange = { SettingsRepository.setMonoFontEnabled(it) },
             onPickMonoSource = {
                 pickerRequest = OptionPickerRequest(
@@ -288,24 +243,16 @@ fun SettingsScreen() {
                         if (idx == 0) {
                             SettingsRepository.setMonoFontCustom(false)
                         } else {
-                            launchMonoFontPickerDirect()
+                            launchMonoFontPicker()
                         }
                     }
                 )
             },
-            onPickMonoFont = { monoTtfLauncher.launch(arrayOf("*/*")) },
-            onPickOutputDir = { treeLauncher.launch(null) },
-            onResetOutputDir = {
-                SettingsRepository.setOutputTreeUri(null)
-                Toast.makeText(context, "已恢复默认保存位置", Toast.LENGTH_SHORT).show()
-            }
+            onPickMonoFont = launchMonoFontPicker
         )
     }
 
-    when (uiMode) {
-        UiMode.Material -> SettingsMaterial(state = state, actions = actions)
-        UiMode.Miuix -> SettingsMiuix(state = state, actions = actions)
-    }
+    SettingsMaterial(state = state, actions = actions)
 
     AppOptionSheet(request = pickerRequest, onDismiss = { pickerRequest = null })
 }

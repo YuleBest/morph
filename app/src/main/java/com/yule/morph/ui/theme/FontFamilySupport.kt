@@ -17,7 +17,6 @@ import com.yule.morph.R
 import com.yule.morph.ui.FontOption
 import java.io.File
 import java.io.IOException
-import top.yukonga.miuix.kmp.theme.TextStyles
 
 val LocalMonoFontFamily = staticCompositionLocalOf<FontFamily?> { null }
 
@@ -112,23 +111,6 @@ fun typographyWithFont(base: Typography, fontFamily: FontFamily): Typography = T
     labelLargeEmphasized = base.labelLargeEmphasized.copy(fontFamily = fontFamily),
     labelMediumEmphasized = base.labelMediumEmphasized.copy(fontFamily = fontFamily),
     labelSmallEmphasized = base.labelSmallEmphasized.copy(fontFamily = fontFamily),
-)
-
-fun miuixTextStylesWithFont(base: TextStyles, fontFamily: FontFamily): TextStyles = TextStyles(
-    base.main.copy(fontFamily = fontFamily),
-    base.paragraph.copy(fontFamily = fontFamily),
-    base.body1.copy(fontFamily = fontFamily),
-    base.body2.copy(fontFamily = fontFamily),
-    base.button.copy(fontFamily = fontFamily),
-    base.footnote1.copy(fontFamily = fontFamily),
-    base.footnote2.copy(fontFamily = fontFamily),
-    base.headline1.copy(fontFamily = fontFamily),
-    base.headline2.copy(fontFamily = fontFamily),
-    base.subtitle.copy(fontFamily = fontFamily),
-    base.title1.copy(fontFamily = fontFamily),
-    base.title2.copy(fontFamily = fontFamily),
-    base.title3.copy(fontFamily = fontFamily),
-    base.title4.copy(fontFamily = fontFamily),
 )
 
 /**

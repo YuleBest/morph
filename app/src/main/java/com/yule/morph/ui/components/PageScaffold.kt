@@ -1,11 +1,11 @@
 package com.yule.morph.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -21,22 +21,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 
-/**
- * Material 3 Expressive page scaffold: tonal surfaceContainer canvas, collapsing large title,
- * solid surfaceBright segmented lists, no glass and no gradients.
- */
 @Composable
 fun MaterialPageScaffold(
     title: String,
@@ -48,7 +38,7 @@ fun MaterialPageScaffold(
     content: LazyListScope.() -> Unit
 ) {
     val bg = MaterialTheme.colorScheme.surfaceContainer
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(androidx.compose.material3.rememberTopAppBarState())
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = bg,
@@ -57,7 +47,7 @@ fun MaterialPageScaffold(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = {
-                    androidx.compose.foundation.layout.Column {
+                    Column {
                         Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (!subtitle.isNullOrBlank()) {
                             Text(
@@ -100,62 +90,6 @@ fun MaterialPageScaffold(
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding(),
                 bottom = innerPadding.calculateBottomPadding() + 20.dp
-            ),
-            content = content
-        )
-    }
-}
-
-/**
- * Clean HyperOS Miuix page scaffold: solid Miuix surface, preference cards with 12.dp margins,
- * native Miuix collapsible TopAppBar. Content extends edge-to-edge under floating bottom overlays.
- */
-val LocalBottomOverlayPadding = androidx.compose.runtime.staticCompositionLocalOf { 16.dp }
-
-@Composable
-fun MiuixPageScaffold(
-    title: String,
-    subtitle: String = "",
-    navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
-    bottomBar: @Composable () -> Unit = {},
-    content: LazyListScope.() -> Unit
-) {
-    val scrollBehavior = MiuixScrollBehavior()
-    val listState = rememberLazyListState()
-    val surface = MiuixTheme.colorScheme.surface
-    val extraBottom = LocalBottomOverlayPadding.current
-
-    top.yukonga.miuix.kmp.basic.Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = surface,
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            top.yukonga.miuix.kmp.basic.TopAppBar(
-                title = title,
-                subtitle = subtitle,
-                navigationIcon = navigationIcon,
-                actions = actions,
-                scrollBehavior = scrollBehavior
-            )
-        },
-        bottomBar = bottomBar
-    ) { innerPadding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(surface)
-                .overScrollVertical(
-                    onOffsetChanged = { offset ->
-                        scrollBehavior.state.overscrollOffset = offset
-                    }
-                )
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            overscrollEffect = null,
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() + extraBottom
             ),
             content = content
         )

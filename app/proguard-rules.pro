@@ -9,8 +9,6 @@
 }
 -keep,includedescriptorclasses class com.yule.morph.**$$serializer { *; }
 
-# Miuix / Compose Multiplatform
--dontwarn top.yukonga.miuix.**
 
 # Commons Compress (optional codec bridges not bundled)
 -dontwarn com.github.luben.**
