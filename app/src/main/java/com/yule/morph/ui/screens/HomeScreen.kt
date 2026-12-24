@@ -56,6 +56,8 @@ internal val HOME_TOOL_GROUPS: List<HomeToolGroup> = listOf(
             HomeToolEntry("合并 PDF", "多个 PDF 合一，保留矢量", "pdf_merge"),
             HomeToolEntry("提取 PDF 页面", "按页码范围提取", "pdf_extract"),
             HomeToolEntry("漫画 CBZ 转 PDF", "压缩包内图片按序排页", "cbz_pdf"),
+            HomeToolEntry("PDF 页面旋转", "90° / 180° 保留矢量", "pdf_rotate"),
+            HomeToolEntry("PDF 按页拆分", "每 N 页拆成多份打包 ZIP", "pdf_split_zip"),
             HomeToolEntry("PDF 转 CBZ", "漫画阅读器格式", "pdf_cbz")
         )
     ),
@@ -65,7 +67,8 @@ internal val HOME_TOOL_GROUPS: List<HomeToolGroup> = listOf(
             HomeToolEntry("解压压缩包", "ZIP / 7Z / RAR / TAR / GZ", "archive_extract"),
             HomeToolEntry("打包 ZIP", "任意文件打包", "pack_zip"),
             HomeToolEntry("打包 7Z", "高压缩比", "pack_7z"),
-            HomeToolEntry("打包 TAR.GZ", "", "pack_targz")
+            HomeToolEntry("打包 TAR.GZ", "", "pack_targz"),
+            HomeToolEntry("打包 TAR.XZ", "更高压缩比归档", "pack_tarxz")
         )
     ),
     HomeToolGroup(
@@ -92,6 +95,30 @@ internal val HOME_TOOL_GROUPS: List<HomeToolGroup> = listOf(
             HomeToolEntry("Word 提取文字", "DOCX 转 TXT / Markdown", "docx_md"),
             HomeToolEntry("Markdown 转 HTML", "", "md_html"),
             HomeToolEntry("JSON / CSV / YAML", "结构化数据互转", "json_csv")
+        )
+    ),
+    HomeToolGroup(
+        "通讯录、日程与邮件",
+        listOf(
+            HomeToolEntry("通讯录 vCard ↔ CSV", "联系人表格与 vcf 互转", "vcf_csv"),
+            HomeToolEntry("日历日程 ICS ↔ CSV", "日程导出表格 / 批量生成日程", "ics_csv"),
+            HomeToolEntry("EML 邮件提取", "正文转 HTML/TXT 或附件打包", "eml_html")
+        )
+    ),
+    HomeToolGroup(
+        "地理与 3D 模型",
+        listOf(
+            HomeToolEntry("GeoJSON / KML / GPX 互转", "地图点线面、轨迹与经纬度表", "geojson_kml"),
+            HomeToolEntry("STL ↔ OBJ 3D 网格", "3D 打印与建模模型互转", "stl_obj")
+        )
+    ),
+    HomeToolGroup(
+        "音频小工具",
+        listOf(
+            HomeToolEntry("音频拼接合并", "多段音频合成一个 MP3", "audio_merge_mp3"),
+            HomeToolEntry("音频变速不变调", "0.75x / 1.25x / 1.5x / 2.0x", "audio_speed"),
+            HomeToolEntry("音频裁剪", "按时间段截取音频", "audio_trim"),
+            HomeToolEntry("原音轨无损直拷", "不重编码秒提取 M4A", "audio_copy")
         )
     ),
     HomeToolGroup(

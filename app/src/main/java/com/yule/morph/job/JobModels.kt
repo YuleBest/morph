@@ -33,7 +33,15 @@ enum class ConversionMode(val label: String, val multiInput: Boolean = false) {
     ARCHIVE_EXTRACT("解压压缩包"),
     PALETTE("调色板转换"),
     PLAYLIST("播放列表转换"),
-    MARKUP_DATA("文本与数据转换")
+    MARKUP_DATA("文本与数据转换"),
+    VCF("通讯录转换"),
+    ICS("日程转换"),
+    GEO("地理数据转换"),
+    MESH("3D 网格转换"),
+    EML("邮件提取"),
+    AUDIO_TOOL("音频处理", multiInput = true),
+    PDF_ROTATE("PDF 旋转"),
+    PDF_SPLIT("PDF 拆分")
 }
 
 enum class JobStatus {
@@ -88,7 +96,9 @@ data class PdfParams(
     val jpgOutput: Boolean = false,
     val saveAsZip: Boolean = true,
     val a4Page: Boolean = true,
-    val marginPreset: Int = 1
+    val marginPreset: Int = 1,
+    val rotationDegrees: Int = 90,
+    val splitPages: Int = 1
 )
 
 @Serializable
@@ -104,6 +114,13 @@ data class VectorParams(
 
 @Serializable
 data class ArchiveParams(val password: String = "")
+
+@Serializable
+data class AudioToolParams(
+    val speed: Float = 1.5f,
+    val startTime: String = "",
+    val endTime: String = ""
+)
 
 @Serializable
 data class InputFileInfo(
@@ -137,6 +154,7 @@ data class ConversionTask(
     val subtitleParams: SubtitleParams? = null,
     val vectorParams: VectorParams? = null,
     val archiveParams: ArchiveParams? = null,
+    val audioToolParams: AudioToolParams? = null,
     val targetToken: String? = null,
     val forcedSourceFormat: String? = null,
     val status: JobStatus = JobStatus.QUEUED,
@@ -185,6 +203,17 @@ fun ConversionTask.formatFilterTag(): String = when (mode) {
     ConversionMode.PALETTE -> if (targetToken == "swatch") "色卡" else (targetToken ?: "gpl").uppercase()
     ConversionMode.PLAYLIST -> (targetToken ?: "m3u").uppercase()
     ConversionMode.MARKUP_DATA -> (targetToken ?: "txt").uppercase()
+    ConversionMode.VCF, ConversionMode.ICS -> (targetToken ?: "csv").uppercase()
+    ConversionMode.GEO -> (targetToken ?: "geojson").uppercase()
+    ConversionMode.MESH -> (targetToken ?: "obj").uppercase()
+    ConversionMode.EML -> if (targetToken == "zip") "ZIP" else (targetToken ?: "html").uppercase()
+    ConversionMode.AUDIO_TOOL -> when (targetToken) {
+        "speed_m4a", "trim_m4a", "copy_m4a", "merge_m4a" -> "M4A"
+        "merge_flac" -> "FLAC"
+        else -> "MP3"
+    }
+    ConversionMode.PDF_ROTATE -> "PDF"
+    ConversionMode.PDF_SPLIT -> "ZIP"
 }
 
 fun baseNameWithoutExtension(displayName: String): String {

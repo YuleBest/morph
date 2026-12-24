@@ -75,4 +75,69 @@ object PdfBoxTool {
         }
         return doc
     }
+
+    fun rotatePages(context: Context, srcFile: File, pageSpec: String, degrees: Int, outFile: File) {
+        ensureInitialized(context)
+        val doc = loadReadablePdf(srcFile)
+        try {
+            val indices = PageRangeParser.parse(pageSpec, doc.numberOfPages)
+            for (idx in indices) {
+                val page = doc.getPage(idx)
+                val next = ((page.rotation + degrees) % 360 + 360) % 360
+                page.rotation = next
+            }
+            FileOutputStream(outFile).use { out -> doc.save(out) }
+        } finally {
+            runCatching { doc.close() }
+        }
+    }
+
+    fun splitPdfToZip(
+        context: Context,
+        srcFile: File,
+        pagesPerPart: Int,
+        outZipFile: File,
+        checkCancelled: () -> Unit = {}
+    ): Int {
+        ensureInitialized(context)
+        val src = loadReadablePdf(srcFile)
+        val step = pagesPerPart.coerceIn(1, 500)
+        val partFiles = mutableListOf<Pair<String, File>>()
+        val workDir = outZipFile.parentFile ?: srcFile.parentFile ?: java.io.File(".")
+        try {
+            var partNo = 1
+            var start = 0
+            while (start < src.numberOfPages) {
+                checkCancelled()
+                val partDoc = PDDocument()
+                val end = minOf(start + step, src.numberOfPages)
+                try {
+                    for (p in start until end) {
+                        partDoc.addPage(partDoc.importPage(src.getPage(p)))
+                    }
+                    val partFile = java.io.File(workDir, "pdf_split_part_${partNo}.pdf")
+                    FileOutputStream(partFile).use { out -> partDoc.save(out) }
+                    partFiles.add("part_${String.format(java.util.Locale.US, "%03d", partNo)}.pdf" to partFile)
+                } finally {
+                    runCatching { partDoc.close() }
+                }
+                partNo++
+                start += step
+            }
+            if (partFiles.isEmpty()) throw IOException("没有可拆分的页面")
+            java.util.zip.ZipOutputStream(FileOutputStream(outZipFile)).use { zip ->
+                for ((entryName, file) in partFiles) {
+                    checkCancelled()
+                    zip.putNextEntry(java.util.zip.ZipEntry(entryName))
+                    file.inputStream().use { it.copyTo(zip, 32 * 1024) }
+                    zip.closeEntry()
+                    runCatching { file.delete() }
+                }
+            }
+            return partFiles.size
+        } finally {
+            runCatching { src.close() }
+            partFiles.forEach { runCatching { it.second.delete() } }
+        }
+    }
 }

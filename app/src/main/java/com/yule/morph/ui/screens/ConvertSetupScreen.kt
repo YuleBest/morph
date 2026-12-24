@@ -19,6 +19,7 @@ import com.yule.morph.conversion.TargetCatalog
 import com.yule.morph.conversion.TargetPreset
 import com.yule.morph.job.ArchiveParams
 import com.yule.morph.job.AudioParams
+import com.yule.morph.job.AudioToolParams
 import com.yule.morph.job.ConversionMode
 import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.FileActions
@@ -166,6 +167,11 @@ fun ConvertSetupScreen(
     var vectorWidth by rememberSaveable { mutableStateOf(1024) }
     var vectorA4 by rememberSaveable { mutableStateOf(false) }
     var archivePassword by rememberSaveable { mutableStateOf("") }
+    var audioToolSpeed by rememberSaveable { mutableStateOf(1.5f) }
+    var audioTrimStart by rememberSaveable { mutableStateOf("") }
+    var audioTrimEnd by rememberSaveable { mutableStateOf("") }
+    var pdfRotateDeg by rememberSaveable { mutableStateOf(90) }
+    var pdfSplitPages by rememberSaveable { mutableStateOf(1) }
 
     val uriKey = remember(inputs) { inputs.joinToString("|") { it.uri } }
     LaunchedEffect(uriKey) {
@@ -355,6 +361,26 @@ fun ConvertSetupScreen(
                     note = "支持 ZIP / 7Z / RAR / TAR / GZ；加密 ZIP 暂不支持"
                 )
             }
+            ConversionMode.AUDIO_TOOL -> when {
+                preset.targetToken == "speed_m4a" -> {
+                    val speeds = listOf(0.75f, 1.25f, 1.5f, 2.0f)
+                    items += choice("变速倍率（不变调）", listOf("0.75x 慢速", "1.25x", "1.5x", "2.0x 快速"), speeds.indexOf(audioToolSpeed).coerceAtLeast(2)) { audioToolSpeed = speeds.getOrElse(it) { 1.5f } }
+                }
+                preset.targetToken == "trim_m4a" -> {
+                    items += SetupParamItem.Input("开始时间（秒或 分:秒）", audioTrimStart, onValueChange = { audioTrimStart = it }, note = "例如 0 或 01:30")
+                    items += SetupParamItem.Input("结束时间（留空截取到末尾）", audioTrimEnd, onValueChange = { audioTrimEnd = it }, note = "例如 90 或 02:30")
+                }
+                else -> Unit
+            }
+            ConversionMode.PDF_ROTATE -> {
+                val angles = listOf(90, 180, 270)
+                items += choice("旋转方向", listOf("顺时针 90°", "旋转 180°", "逆时针 90°"), angles.indexOf(pdfRotateDeg).coerceAtLeast(0)) { pdfRotateDeg = angles.getOrElse(it) { 90 } }
+                items += SetupParamItem.Input("旋转页码（留空全部页）", pdfPageRange, onValueChange = { pdfPageRange = it }, note = "例如 1-3,5")
+            }
+            ConversionMode.PDF_SPLIT -> {
+                val counts = listOf(1, 2, 5, 10)
+                items += choice("每份页数", listOf("每 1 页一份", "每 2 页一份", "每 5 页一份", "每 10 页一份"), counts.indexOf(pdfSplitPages).coerceAtLeast(0)) { pdfSplitPages = counts.getOrElse(it) { 1 } }
+            }
             else -> Unit
         }
         SetupParamSection(
@@ -417,7 +443,8 @@ fun ConvertSetupScreen(
         gifFps, gifMaxDim, gifLoop, gifExportJpeg, gifFrameQuality,
         vidFps, vidMaxDim, vidLoop, vidExtractFps, vidFrameJpeg, vidFrameQuality,
         pdfPageRange, pdfRenderW, pdfSaveAsZip, pdfA4, pdfMargin,
-        subtitleStrip, vectorWidth, vectorA4, archivePassword
+        subtitleStrip, vectorWidth, vectorA4, archivePassword,
+        audioToolSpeed, audioTrimStart, audioTrimEnd, pdfRotateDeg, pdfSplitPages
     ) {
         SetupActions(
             onBack = onBack,
@@ -521,7 +548,8 @@ fun ConvertSetupScreen(
                 val baseVideo = VideoMediaParams(vidFps, vidMaxDim, vidLoop, vidExtractFps, vidFrameJpeg, vidFrameQuality)
                 val basePdf = PdfParams(
                     pageRange = pdfPageRange, renderWidthPx = pdfRenderW, jpgOutput = preset.targetToken == "jpg",
-                    saveAsZip = pdfSaveAsZip, a4Page = pdfA4, marginPreset = pdfMargin
+                    saveAsZip = pdfSaveAsZip, a4Page = pdfA4, marginPreset = pdfMargin,
+                    rotationDegrees = pdfRotateDeg, splitPages = pdfSplitPages
                 )
                 val subP = SubtitleParams(subtitleStrip)
                 val vecP = VectorParams(vectorWidth, vectorA4)
@@ -545,6 +573,7 @@ fun ConvertSetupScreen(
                         subtitleParams = subP,
                         vectorParams = vecP,
                         archiveParams = arcP,
+                        audioToolParams = AudioToolParams(speed = audioToolSpeed, startTime = audioTrimStart, endTime = audioTrimEnd),
                         targetToken = p.targetToken,
                         forcedSourceFormat = manualOverrides[info.uri]
                     )

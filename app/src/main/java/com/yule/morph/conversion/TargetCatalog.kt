@@ -58,10 +58,12 @@ object TargetCatalog {
         ConversionMode.CBZ_TO_PDF -> source in setOf(SourceFormat.CBZ, SourceFormat.ZIP)
         ConversionMode.PDF_TO_CBZ, ConversionMode.PDF_EXTRACT, ConversionMode.PDF_MERGE -> source == SourceFormat.PDF
         ConversionMode.ARCHIVE_PACK -> true
-        ConversionMode.ARCHIVE_EXTRACT -> source in setOf(SourceFormat.ZIP, SourceFormat.APK, SourceFormat.RAR, SourceFormat.SEVEN_ZIP, SourceFormat.TAR, SourceFormat.GZ, SourceFormat.CBZ)
+        ConversionMode.ARCHIVE_EXTRACT -> source in setOf(SourceFormat.ZIP, SourceFormat.APK, SourceFormat.RAR, SourceFormat.SEVEN_ZIP, SourceFormat.TAR, SourceFormat.GZ, SourceFormat.CBZ, SourceFormat.BZ2, SourceFormat.XZ)
         ConversionMode.PALETTE -> source in setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)
         ConversionMode.PLAYLIST -> source in setOf(SourceFormat.M3U, SourceFormat.PLS, SourceFormat.XSPF)
         ConversionMode.MARKUP_DATA -> false
+        ConversionMode.VCF, ConversionMode.ICS, ConversionMode.GEO, ConversionMode.MESH, ConversionMode.EML,
+        ConversionMode.AUDIO_TOOL, ConversionMode.PDF_ROTATE, ConversionMode.PDF_SPLIT -> false // presets carry sourceWhitelist
         }
     }
 
@@ -111,7 +113,7 @@ object TargetCatalog {
             source == SourceFormat.GIF -> listOf("gif_webp", "gif_frames", "gif_apng", "image_png", "image_webp")
             source == SourceFormat.APNG -> listOf("apng_gif", "gif_webp", "gif_frames")
             source.family == FormatFamily.IMAGE -> listOf("image_jpg", "image_png", "image_webp", "img_pdf", "image_ico", "img_gif")
-            source == SourceFormat.PDF -> listOf("pdf_to_jpg", "pdf_to_png", "pdf_merge", "pdf_extract", "pdf_cbz")
+            source == SourceFormat.PDF -> listOf("pdf_to_jpg", "pdf_to_png", "pdf_merge", "pdf_extract", "pdf_rotate", "pdf_cbz")
             source == SourceFormat.EPUB -> listOf("ebook_txt", "ebook_md", "ebook_html")
             source in setOf(SourceFormat.FB2, SourceFormat.MOBI) -> listOf("ebook_epub", "ebook_txt", "ebook_html", "ebook_md")
             source in setOf(SourceFormat.TXT, SourceFormat.MARKDOWN, SourceFormat.HTML) -> listOf("ebook_epub", "ebook_txt", "ebook_html")
@@ -126,7 +128,16 @@ object TargetCatalog {
             source in setOf(SourceFormat.JPG, SourceFormat.PNG, SourceFormat.WEBP) -> emptyList()
             source.family == FormatFamily.SUBTITLE -> subtitlePeerOrder(source)
             source == SourceFormat.XLSX -> listOf("xlsx_csv")
-            source in setOf(SourceFormat.CSV, SourceFormat.TSV) -> listOf("csv_xlsx")
+            source in setOf(SourceFormat.CSV, SourceFormat.TSV) -> listOf("csv_xlsx", "csv_json", "csv_vcf", "csv_ics")
+            source == SourceFormat.VCF -> listOf("vcf_csv")
+            source == SourceFormat.ICS -> listOf("ics_csv")
+            source == SourceFormat.GEOJSON -> listOf("geojson_kml", "geojson_gpx", "geojson_csv")
+            source == SourceFormat.KML -> listOf("kml_geojson", "kml_gpx", "kml_csv")
+            source == SourceFormat.GPX -> listOf("gpx_geojson", "gpx_kml", "gpx_csv")
+            source == SourceFormat.STL -> listOf("stl_obj")
+            source == SourceFormat.OBJ -> listOf("obj_stl")
+            source == SourceFormat.EML -> listOf("eml_html", "eml_txt", "eml_zip")
+            source == SourceFormat.BZ2 || source == SourceFormat.XZ -> listOf("archive_extract")
             source == SourceFormat.DOCX -> listOf("docx_txt", "docx_md")
             source == SourceFormat.SVG -> listOf("svg_png", "svg_pdf", "svg_svgz")
             source == SourceFormat.SVGZ -> listOf("svgz_svg", "svg_png", "svg_pdf")
@@ -289,6 +300,51 @@ object TargetCatalog {
             TargetPreset("json_csv", "CSV", "JSON 数据转 CSV 表格", ConversionMode.MARKUP_DATA, "csv", "json csv 表格 转换 excel", "对象数组展开成表格列", sourceWhitelist = setOf(SourceFormat.JSON)),
             TargetPreset("json_yaml", "YAML", "JSON 转 YAML", ConversionMode.MARKUP_DATA, "yaml", "json yaml yml 配置转换", "结构化 YAML 输出", sourceWhitelist = setOf(SourceFormat.JSON)),
             TargetPreset("yaml_json", "JSON", "YAML 转 JSON", ConversionMode.MARKUP_DATA, "json", "yaml yml json 配置转换", "安全解析并转 JSON", sourceWhitelist = setOf(SourceFormat.YAML))
+        )
+
+        val audioSources = SourceFormat.entries.filter { it.family == FormatFamily.AUDIO }.toSet()
+        val vcfCsvSources = setOf(SourceFormat.CSV, SourceFormat.TSV)
+        list += listOf(
+            // vCard / iCalendar
+            TargetPreset("vcf_csv", "CSV 表格", "vCard 通讯录转 CSV 表格", ConversionMode.VCF, "csv", "vcf vcard 通讯录 联系人 csv 导出 表格", "导出姓名/电话/邮箱/公司等字段", sourceWhitelist = setOf(SourceFormat.VCF)),
+            TargetPreset("csv_vcf", "VCF 通讯录", "CSV 表格转 vCard 通讯录", ConversionMode.VCF, "vcf", "csv 转 vcf vcard 通讯录 联系人 导入手机 表格转通讯录", "识别姓名/电话/手机/邮箱/公司等表头", sourceWhitelist = vcfCsvSources),
+            TargetPreset("ics_csv", "CSV 表格", "iCalendar 日程转 CSV 表格", ConversionMode.ICS, "csv", "ics icalendar 日历 日程 转 csv 表格 导出", "导出标题/起止时间/地点/描述", sourceWhitelist = setOf(SourceFormat.ICS)),
+            TargetPreset("csv_ics", "ICS 日历", "CSV 表格转 iCalendar 日程", ConversionMode.ICS, "ics", "csv 转 ics icalendar 日历 日程 批量生成日程", "识别标题/开始/结束/地点/描述表头", sourceWhitelist = vcfCsvSources),
+
+            // GeoJSON / KML / GPX / CSV
+            TargetPreset("geojson_kml", "KML", "GeoJSON 转 KML", ConversionMode.GEO, "kml", "geojson json 转 kml 谷歌地球 地理 地图 点线面", "生成标准 KML 2.2 Placemark", sourceWhitelist = setOf(SourceFormat.GEOJSON)),
+            TargetPreset("geojson_gpx", "GPX", "GeoJSON 转 GPX", ConversionMode.GEO, "gpx", "geojson 转 gpx 轨迹 航点 户外 gps", "航点输出 wpt，线面输出轨迹", sourceWhitelist = setOf(SourceFormat.GEOJSON)),
+            TargetPreset("geojson_csv", "CSV 坐标", "GeoJSON 转经纬度 CSV", ConversionMode.GEO, "csv", "geojson 提取经纬度 csv 坐标点表 地图", "展开每个坐标为经纬度行", sourceWhitelist = setOf(SourceFormat.GEOJSON)),
+            TargetPreset("kml_geojson", "GeoJSON", "KML 转 GeoJSON", ConversionMode.GEO, "geojson", "kml 谷歌地球 转 geojson json 地图 坐标", "解析 Placemark 点/线/多边形", sourceWhitelist = setOf(SourceFormat.KML)),
+            TargetPreset("kml_gpx", "GPX", "KML 转 GPX", ConversionMode.GEO, "gpx", "kml 转 gpx 轨迹 航点", "转换轨迹与航点", sourceWhitelist = setOf(SourceFormat.KML)),
+            TargetPreset("kml_csv", "CSV 坐标", "KML 转经纬度 CSV", ConversionMode.GEO, "csv", "kml 提取经纬度 csv 坐标点 导出坐标", "提取 Placemark 坐标", sourceWhitelist = setOf(SourceFormat.KML)),
+            TargetPreset("gpx_geojson", "GeoJSON", "GPX 轨迹转 GeoJSON", ConversionMode.GEO, "geojson", "gpx 轨迹 转 geojson 航点 户外", "航点转 Point，轨迹转 LineString", sourceWhitelist = setOf(SourceFormat.GPX)),
+            TargetPreset("gpx_kml", "KML", "GPX 轨迹转 KML", ConversionMode.GEO, "kml", "gpx 轨迹 转 kml 谷歌地球", "轨迹与航点转 KML", sourceWhitelist = setOf(SourceFormat.GPX)),
+            TargetPreset("gpx_csv", "CSV 坐标", "GPX 轨迹导出 CSV 坐标表", ConversionMode.GEO, "csv", "gpx 轨迹 提取经纬度 csv 航点表", "导出每个轨迹点经纬度与高程", sourceWhitelist = setOf(SourceFormat.GPX)),
+
+            // 3D mesh models
+            TargetPreset("stl_obj", "OBJ 模型", "STL 模型转 OBJ", ConversionMode.MESH, "obj", "stl 3d 模型 转 obj 三角面 mesh 建模 切片 3d打印", "支持二进制与 ASCII STL", sourceWhitelist = setOf(SourceFormat.STL)),
+            TargetPreset("obj_stl", "STL 模型", "OBJ 模型转 STL（3D 打印）", ConversionMode.MESH, "stl", "obj 模型 转 stl 3d打印 三角面 切片 mesh", "输出二进制 STL 并计算面法线", sourceWhitelist = setOf(SourceFormat.OBJ)),
+
+            // EML mail extraction
+            TargetPreset("eml_html", "HTML 网页", "EML 邮件转 HTML 网页", ConversionMode.EML, "html", "eml 邮件 mail 转 html 网页 查看 正文", "解码 MIME 编码，保留正文排版", sourceWhitelist = setOf(SourceFormat.EML)),
+            TargetPreset("eml_txt", "TXT 正文", "EML 邮件提取纯文本正文", ConversionMode.EML, "txt", "eml 邮件 提取文字 txt 正文 纯文本", "提取邮件头与纯文本正文", sourceWhitelist = setOf(SourceFormat.EML)),
+            TargetPreset("eml_zip", "附件 ZIP", "EML 邮件提取全部附件打包 ZIP", ConversionMode.EML, "zip", "eml 提取附件 邮件附件 zip 打包 导出附件", "自动解析多段 MIME 附件与文件名编码", sourceWhitelist = setOf(SourceFormat.EML)),
+
+            // Audio tools (merge / speed / trim / stream copy)
+            TargetPreset("audio_merge_mp3", "拼接 MP3", "音频拼接合并为 MP3", ConversionMode.AUDIO_TOOL, "merge_mp3", "音频拼接 合并音频 拼接音乐 连接mp3 concat merge 多段合一", "统一采样率后无缝拼接成一个 MP3", combineInputs = true, sourceWhitelist = audioSources),
+            TargetPreset("audio_merge_m4a", "拼接 M4A", "音频拼接合并为 M4A", ConversionMode.AUDIO_TOOL, "merge_m4a", "音频拼接 合并 m4a 语音 录音 连接", "多段录音按顺序拼接为一个 M4A", combineInputs = true, sourceWhitelist = audioSources),
+            TargetPreset("audio_merge_flac", "拼接 FLAC", "音频拼接合并为 FLAC 无损", ConversionMode.AUDIO_TOOL, "merge_flac", "音频拼接 flac 无损 合并", "多段音频无损拼接为 FLAC", combineInputs = true, sourceWhitelist = audioSources),
+            TargetPreset("audio_speed", "M4A", "音频变速不变调", ConversionMode.AUDIO_TOOL, "speed_m4a", "音频变速 倍速 变调 不变调 0.75 1.5 2.0 语速 播客 倍速播放 speed", "用 atempo 滤镜改变播放速度不改变音调", sourceWhitelist = audioSources),
+            TargetPreset("audio_trim", "M4A", "音频裁剪时间段", ConversionMode.AUDIO_TOOL, "trim_m4a", "音频裁剪 剪切 截取 铃声 片段 掐头去尾 trim cut", "按开始/结束时间截取音频片段", sourceWhitelist = audioSources),
+            TargetPreset("audio_copy", "直拷 M4A", "原音轨无损直拷为 M4A", ConversionMode.AUDIO_TOOL, "copy_m4a", "音轨直拷 不重编码 秒提取 m4a copy 原音质 提取音轨", "AAC/MP3/ALAC/AC3 原编码直接封装不重编码", sourceWhitelist = audioSources),
+
+            // PDF tools
+            TargetPreset("pdf_rotate", "PDF 旋转", "PDF 页面旋转方向", ConversionMode.PDF_ROTATE, "pdf", "pdf 旋转 rotate 方向 90 180 270 横竖 倒置", "按页码范围旋转，保留矢量清晰度", sourceWhitelist = setOf(SourceFormat.PDF)),
+            TargetPreset("pdf_split_zip", "拆分 ZIP", "PDF 按 N 页拆分成多个 PDF 打包", ConversionMode.PDF_SPLIT, "zip", "pdf 拆分 split 切割 每n页 分成多个 打包 zip", "按每份页数拆分为独立 PDF 并打包 ZIP", sourceWhitelist = setOf(SourceFormat.PDF)),
+
+            // TAR.XZ packing
+            TargetPreset("pack_tarxz", "打包 TAR.XZ", "打包为 TAR.XZ 高压缩归档", ConversionMode.ARCHIVE_PACK, "tar.xz", "tar.xz txz 打包 归档 xz 高压缩率 linux", "比 TAR.GZ 更小的归档体积", combineInputs = true)
         )
 
         return list.distinctBy { it.id }

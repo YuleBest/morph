@@ -320,4 +320,86 @@ object FfmpegCommandBuilder {
     }
 
     private fun escapeConcatPath(path: String): String = path.replace("'", "'\\''")
+
+    fun buildAudioToPcmWav(binaryPath: String, inputPath: String, outWavPath: String): List<String> {
+        val args = prefix(binaryPath)
+        args += listOf("-i", inputPath, "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "44100", "-c:a", "pcm_s16le", outWavPath)
+        return args
+    }
+
+    fun buildAudioConcat(binaryPath: String, concatListFile: String, outputPath: String, format: AudioOutputFormat): List<String> {
+        val args = prefix(binaryPath)
+        args += listOf("-f", "concat", "-safe", "0", "-i", concatListFile, "-vn", "-c:a", format.codecName)
+        format.effectiveBitrate?.let { args += listOf("-b:a", it) }
+        format.containerName?.let { args += listOf("-f", it) }
+        args += outputPath
+        return args
+    }
+
+    fun buildConcatWavListFile(wavPaths: List<String>): String = wavPaths.joinToString("
+") { p ->
+        "file '${escapeConcatPath(p)}'"
+    } + "
+"
+
+    internal fun atempoChain(speed: Float): String {
+        var remaining = speed.coerceIn(0.25f, 4.0f)
+        val parts = mutableListOf<String>()
+        while (remaining > 2.0f + 1e-4f) {
+            parts += "atempo=2.0"
+            remaining /= 2.0f
+        }
+        while (remaining < 0.5f - 1e-4f) {
+            parts += "atempo=0.5"
+            remaining /= 0.5f
+        }
+        parts += String.format(java.util.Locale.US, "atempo=%.3f", remaining)
+        return parts.joinToString(",")
+    }
+
+    internal fun parseTimeSeconds(raw: String): Double? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        if (t.contains(':')) {
+            val parts = t.split(':')
+            val nums = parts.map { it.toDoubleOrNull() ?: return null }
+            return when (nums.size) {
+                2 -> nums[0] * 60 + nums[1]
+                3 -> nums[0] * 3600 + nums[1] * 60 + nums[2]
+                else -> null
+            }?.takeIf { it >= 0 }
+        }
+        return t.toDoubleOrNull()?.takeIf { it >= 0 }
+    }
+
+    fun buildAudioSpeed(binaryPath: String, inputPath: String, outputPath: String, format: AudioOutputFormat, speed: Float): List<String> {
+        val args = prefix(binaryPath)
+        args += listOf("-i", inputPath, "-map", "0:a:0", "-vn", "-af", atempoChain(speed), "-c:a", format.codecName)
+        format.effectiveBitrate?.let { args += listOf("-b:a", it) }
+        format.containerName?.let { args += listOf("-f", it) }
+        args += outputPath
+        return args
+    }
+
+    fun buildAudioTrim(
+        binaryPath: String, inputPath: String, outputPath: String, format: AudioOutputFormat,
+        startSec: Double, durationSec: Double?
+    ): List<String> {
+        val args = prefix(binaryPath)
+        args += listOf("-ss", String.format(java.util.Locale.US, "%.3f", startSec.coerceAtLeast(0.0)), "-i", inputPath)
+        if (durationSec != null && durationSec > 0) {
+            args += listOf("-t", String.format(java.util.Locale.US, "%.3f", durationSec))
+        }
+        args += listOf("-map", "0:a:0", "-vn", "-c:a", format.codecName)
+        format.effectiveBitrate?.let { args += listOf("-b:a", it) }
+        format.containerName?.let { args += listOf("-f", it) }
+        args += outputPath
+        return args
+    }
+
+    fun buildAudioStreamCopyToMp4(binaryPath: String, inputPath: String, outputPath: String): List<String> {
+        val args = prefix(binaryPath)
+        args += listOf("-i", inputPath, "-map", "0:a:0", "-vn", "-c:a", "copy", "-f", "ipod", outputPath)
+        return args
+    }
 }

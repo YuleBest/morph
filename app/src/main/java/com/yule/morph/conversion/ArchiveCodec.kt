@@ -19,12 +19,16 @@ import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.tukaani.xz.XZInputStream
+import org.tukaani.xz.XZOutputStream
 
 enum class ArchivePackFormat(val extension: String, val label: String, val mimeType: String) {
     ZIP("zip", "ZIP", "application/zip"),
     SEVEN_Z("7z", "7Z", "application/x-7z-compressed"),
     TAR("tar", "TAR", "application/x-tar"),
-    TAR_GZ("tar.gz", "TAR.GZ", "application/gzip")
+    TAR_GZ("tar.gz", "TAR.GZ", "application/gzip"),
+    TAR_XZ("tar.xz", "TAR.XZ", "application/x-xz")
 }
 
 data class ExtractedItem(
@@ -143,6 +147,25 @@ object ArchiveCodec {
     // Extraction (bounded budget, safe paths)
     // ---------------------------------------------------------------------
 
+    fun packTarXz(files: List<Pair<String, File>>, outputFile: File, checkCancelled: () -> Unit = {}) {
+        require(files.isNotEmpty()) { "没有可打包的文件" }
+        val names = dedupEntryNames(files.map { it.first })
+        XZOutputStream(FileOutputStream(outputFile)).use { xz ->
+            TarArchiveOutputStream(xz).use { out ->
+                out.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                files.forEachIndexed { index, (_, file) ->
+                    checkCancelled()
+                    val entry = TarArchiveEntry(names[index])
+                    entry.size = file.length()
+                    out.putArchiveEntry(entry)
+                    file.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
+                    out.closeArchiveEntry()
+                }
+                out.finish()
+            }
+        }
+    }
+
     fun naturalCompare(a: String, b: String): Int {
         var i = 0
         var j = 0
@@ -209,7 +232,47 @@ object ArchiveCodec {
                 results.add(ExtractedItem(target, innerName))
             }
             ext == "tar" -> extractTar(archiveFile, isGzip = false, destDir = destDir, budget = budget, results = results, checkCancelled = checkCancelled)
-            else -> throw IllegalArgumentException("无法识别的压缩包格式（支持 ZIP / 7z / RAR 解压、TAR / TAR.GZ / GZ）")
+            asciiHeadBzh(headArr) || nameLower.endsWith(".bz2") || nameLower.endsWith(".tbz2") -> {
+                val innerName = nameLower.removeSuffix(".bz2").removeSuffix(".tbz2")
+                val raw = BufferedInputStream(FileInputStream(archiveFile), 64 * 1024)
+                val bzIn = BZip2CompressorInputStream(raw)
+                try {
+                    if (nameLower.endsWith(".tar.bz2") || nameLower.endsWith(".tbz2")) {
+                        extractTarInput(TarArchiveInputStream(bzIn), destDir, budget, results, checkCancelled)
+                    } else {
+                        val safeInner = innerName.substringAfterLast('/').ifBlank { "decompressed.bin" }
+                        val target = nextAvailableFile(destDir, sanitizeRelativePath(safeInner).replace('/', '_'))
+                        FileOutputStream(target).use { fos ->
+                            copyBounded(bzIn, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
+                        }
+                        results.add(ExtractedItem(target, sanitizeRelativePath(safeInner)))
+                    }
+                } finally {
+                    runCatching { bzIn.close() }
+                    runCatching { raw.close() }
+                }
+            }
+            startsWithXz(headArr) || nameLower.endsWith(".xz") || nameLower.endsWith(".txz") -> {
+                val raw = BufferedInputStream(FileInputStream(archiveFile), 64 * 1024)
+                val xzIn = XZInputStream(raw)
+                val isTarInside = nameLower.endsWith(".tar.xz") || nameLower.endsWith(".txz")
+                try {
+                    if (isTarInside) {
+                        extractTarInput(TarArchiveInputStream(xzIn), destDir, budget, results, checkCancelled)
+                    } else {
+                        val innerName = nameLower.removeSuffix(".xz").removeSuffix(".txz").substringAfterLast('/').ifBlank { "decompressed.bin" }
+                        val target = nextAvailableFile(destDir, sanitizeRelativePath(innerName).replace('/', '_'))
+                        FileOutputStream(target).use { fos ->
+                            copyBounded(xzIn, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
+                        }
+                        results.add(ExtractedItem(target, sanitizeRelativePath(innerName)))
+                    }
+                } finally {
+                    runCatching { xzIn.close() }
+                    runCatching { raw.close() }
+                }
+            }
+            else -> throw IllegalArgumentException("无法识别的压缩包格式（支持 ZIP / 7z / RAR / TAR / GZ / BZ2 / XZ 解压）")
         }
 
         checkCancelled()
@@ -250,7 +313,6 @@ object ArchiveCodec {
             }
         } catch (t: Throwable) {
             if (t is CancellationException || t is IllegalArgumentException || t is IOException) throw t
-            if (t is CancellationException) throw t
             throw IOException("ZIP 解压失败：${t.message ?: "文件损坏"}")
         } finally {
             zip.close()
@@ -296,6 +358,15 @@ object ArchiveCodec {
         val raw = BufferedInputStream(FileInputStream(file), 64 * 1024)
         val stream = if (isGzip) GzipCompressorInputStream(raw) else raw
         TarArchiveInputStream(stream).use { tar ->
+            extractTarInput(tar, destDir, budget, results, checkCancelled)
+        }
+    }
+
+    private fun extractTarInput(
+        tar: TarArchiveInputStream, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>,
+        checkCancelled: () -> Unit
+    ) {
+        try {
             while (true) {
                 checkCancelled()
                 val entry: TarArchiveEntry = tar.getNextTarEntry() ?: break
@@ -316,8 +387,15 @@ object ArchiveCodec {
                 }
                 results.add(ExtractedItem(outFile, rel))
             }
+        } finally {
+            runCatching { tar.close() }
         }
     }
+
+    private fun ascii(h: ByteArray, off: Int, s: String): Boolean = off + s.length <= h.size && s.indices.all { h[off + it] == s[it].code.toByte() }
+    private fun asciiHeadBzh(h: ByteArray): Boolean = ascii(h, 0, "BZh") && h.size > 3 && (h[3].toInt() and 0xFF) in 0x31..0x39
+    private fun startsWithXz(h: ByteArray): Boolean = h.size >= 6 && (h[0].toInt() and 0xFF) == 0xFD && h[1] == '7'.code.toByte() &&
+        h[2] == 'z'.code.toByte() && h[3] == 'X'.code.toByte() && h[4] == 'Z'.code.toByte() && h[5] == 0.toByte()
 
     private fun extractRar(
         file: File, password: String?, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>,

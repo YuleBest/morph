@@ -164,6 +164,7 @@ object BatchTwoExecutors {
             "7z" -> ArchivePackFormat.SEVEN_Z
             "tar" -> ArchivePackFormat.TAR
             "tar.gz" -> ArchivePackFormat.TAR_GZ
+            "tar.xz" -> ArchivePackFormat.TAR_XZ
             else -> ArchivePackFormat.ZIP
         }
         val outFile = File(workDir, "packed.${format.extension}")
@@ -174,6 +175,7 @@ object BatchTwoExecutors {
             ArchivePackFormat.SEVEN_Z -> ArchiveCodec.packSevenZ(entries, outFile, checkCancelled = checkCancel)
             ArchivePackFormat.TAR -> ArchiveCodec.packTar(entries, outFile, gzip = false, checkCancelled = checkCancel)
             ArchivePackFormat.TAR_GZ -> ArchiveCodec.packTar(entries, outFile, gzip = true, checkCancelled = checkCancel)
+            ArchivePackFormat.TAR_XZ -> ArchiveCodec.packTarXz(entries, outFile, checkCancelled = checkCancel)
         }
         return OutputCommitter.commit(
             context, outFile, task.outputBaseName.ifBlank { "archive" }, format.extension, format.mimeType,

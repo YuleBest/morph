@@ -182,6 +182,26 @@ object FileActions {
                 "yaml" -> "text/yaml"
                 else -> "text/plain"
             }
+            ConversionMode.VCF -> if (task.targetToken == "vcf") "text/vcard" else "text/csv"
+            ConversionMode.ICS -> if (task.targetToken == "ics") "text/calendar" else "text/csv"
+            ConversionMode.GEO -> when (task.targetToken) {
+                "kml" -> "application/vnd.google-earth.kml+xml"
+                "gpx" -> "application/gpx+xml"
+                "csv" -> "text/csv"
+                else -> "application/geo+json"
+            }
+            ConversionMode.MESH -> if (task.targetToken == "stl") "model/stl" else "text/plain"
+            ConversionMode.EML -> when (task.targetToken) {
+                "zip" -> "application/zip"
+                "txt" -> "text/plain"
+                else -> "text/html"
+            }
+            ConversionMode.AUDIO_TOOL -> when (task.targetToken) {
+                "merge_flac" -> "audio/flac"
+                else -> "audio/mp4"
+            }
+            ConversionMode.PDF_ROTATE -> "application/pdf"
+            ConversionMode.PDF_SPLIT -> "application/zip"
         }
     }
 

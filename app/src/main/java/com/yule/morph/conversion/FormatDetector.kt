@@ -116,6 +116,17 @@ enum class SourceFormat(val label: String, val family: FormatFamily, val extensi
     SEVEN_ZIP("7Z 压缩包", FormatFamily.ARCHIVE, setOf("7z")),
     TAR("TAR 归档文件", FormatFamily.ARCHIVE, setOf("tar")),
     GZ("GZip 压缩文件", FormatFamily.ARCHIVE, setOf("gz")),
+    BZ2("BZip2 压缩文件", FormatFamily.ARCHIVE, setOf("bz2", "tbz2")),
+    XZ("XZ 压缩文件", FormatFamily.ARCHIVE, setOf("xz", "txz")),
+
+    VCF("vCard 通讯录", FormatFamily.TEXT, setOf("vcf", "vcard")),
+    ICS("iCalendar 日程", FormatFamily.TEXT, setOf("ics")),
+    GEOJSON("GeoJSON 地理数据", FormatFamily.TEXT, setOf("geojson")),
+    KML("KML 地理标记", FormatFamily.TEXT, setOf("kml")),
+    GPX("GPX 轨迹文件", FormatFamily.TEXT, setOf("gpx")),
+    STL("STL 3D 模型", FormatFamily.TEXT, setOf("stl")),
+    OBJ("OBJ 3D 模型", FormatFamily.TEXT, setOf("obj")),
+    EML("EML 邮件文件", FormatFamily.TEXT, setOf("eml")),
 
     TXT("纯文本", FormatFamily.TEXT, setOf("txt", "log")),
     MARKDOWN("Markdown 文本", FormatFamily.TEXT, setOf("md", "markdown")),
@@ -303,12 +314,23 @@ object FormatDetector {
             }
             return SourceFormat.GZ
         }
+        if (asciiAt(h, 0, "BZh") && h.size > 3 && (h[3].toInt() and 0xFF) in 0x31..0x39) {
+            return SourceFormat.BZ2
+        }
+        if (startsWith(h, intArrayOf(0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00))) return SourceFormat.XZ
 
         // PCX (header heuristic: manufacturer=10, known version, encoding=1)
         if (h.size >= 128 && (h[0].toInt() and 0xFF) == 10 &&
             (h[1].toInt() and 0xFF) in setOf(0, 2, 3, 4, 5) && (h[2].toInt() and 0xFF) == 1
         ) {
             return SourceFormat.PCX
+        }
+
+        // Binary STL (triangle count at offset 80)
+        if (h.size >= 84 && ext == "stl" && !asciiAt(h, 0, "solid")) {
+            val triCount = (h[80].toInt() and 0xFF) or ((h[81].toInt() and 0xFF) shl 8) or
+                ((h[82].toInt() and 0xFF) shl 16) or ((h[83].toInt() and 0xFF) shl 24)
+            if (triCount > 0) return SourceFormat.STL
         }
 
         // Text-based formats (only if not binary-heavy)
@@ -318,6 +340,13 @@ object FormatDetector {
             val lower = trimmed.lowercase()
             when {
                 trimmed.startsWith("JASC-PAL") -> return SourceFormat.PAL_RIFF
+                lower.contains("begin:vcard") -> return SourceFormat.VCF
+                lower.contains("begin:vcalendar") -> return SourceFormat.ICS
+                lower.startsWith("<kml") || (lower.startsWith("<?xml") && "<kml" in lower) -> return SourceFormat.KML
+                lower.startsWith("<gpx") || (lower.startsWith("<?xml") && "<gpx" in lower) -> return SourceFormat.GPX
+                isEmlHeaderBlock(lower, ext) -> return SourceFormat.EML
+                lower.startsWith("solid") && lower.contains("facet") && lower.contains("vertex") -> return SourceFormat.STL
+                (ext == "obj" || ext == "") && looksLikeObj(trimmed) -> return SourceFormat.OBJ
                 trimmed.startsWith("GIMP Palette") -> return SourceFormat.PAL_GPL
                 lower.startsWith("#extm3u") || lower.contains("#extinf:") -> return SourceFormat.M3U
                 lower.startsWith("[playlist]") || Regex("(?m)^File1=", RegexOption.IGNORE_CASE).containsMatchIn(trimmed) ->
@@ -335,9 +364,16 @@ object FormatDetector {
                 lower.startsWith("<!doctype html") || lower.startsWith("<html") || (lower.startsWith("<?xml") && "<html" in lower) ->
                     return SourceFormat.HTML
                 trimmed.startsWith("{") || trimmed.startsWith("[") -> {
-                    val isJson = runCatching {
-                        Json.parseToJsonElement(trimmed)
-                    }.isSuccess || looksBalancedJsonFragment(trimmed)
+                    val parsedJson = runCatching { Json.parseToJsonElement(trimmed) }.getOrNull()
+                    if (parsedJson is kotlinx.serialization.json.JsonObject) {
+                        val typeObj = parsedJson["type"]?.toString().orEmpty()
+                        if (typeObj.contains("FeatureCollection") || typeObj.contains("Feature") || parsedJson["features"] is kotlinx.serialization.json.JsonArray ||
+                            typeObj.contains("Point") || typeObj.contains("LineString") || typeObj.contains("Polygon")
+                        ) {
+                            return SourceFormat.GEOJSON
+                        }
+                    }
+                    val isJson = parsedJson != null || looksBalancedJsonFragment(trimmed)
                     if (isJson) return SourceFormat.JSON
                 }
                 lower.startsWith("%yaml") -> return SourceFormat.YAML
@@ -511,5 +547,18 @@ object FormatDetector {
             if ((data[i].toInt() and 0xFF) != values[i]) return false
         }
         return true
+    }
+
+    private fun isEmlHeaderBlock(lowerText: String, ext: String): Boolean {
+        val headerPart = lowerText.substringBefore("\n\n").take(4096)
+        val hasFromOrSubj = Regex("(?m)^(from|subject):\\s*\\S+").containsMatchIn(headerPart)
+        val hasMailCompanion = Regex("(?m)^(mime-version|date|to|message-id):").containsMatchIn(headerPart)
+        return (hasFromOrSubj && hasMailCompanion) && (ext == "eml" || lowerText.contains("mime-version:"))
+    }
+
+    private fun looksLikeObj(text: String): Boolean {
+        val vLines = Regex("(?m)^v\\s+[-+0-9.]+\\s+[-+0-9.]+\\s+[-+0-9.]+").findAll(text).count()
+        val fLines = Regex("(?m)^f\\s+[-0-9]+\\s+[-0-9]+\\s+[-0-9]+").containsMatchIn(text)
+        return vLines >= 3 && fLines
     }
 }
