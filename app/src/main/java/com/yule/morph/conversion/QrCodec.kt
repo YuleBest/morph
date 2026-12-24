@@ -3,6 +3,7 @@ package com.yule.morph.conversion
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
+import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
@@ -13,7 +14,7 @@ object QrCodec {
     fun generateQrPng(text: String, sizePx: Int = 768): ByteArray {
         require(text.isNotBlank()) { "二维码内容不能为空" }
         val size = sizePx.coerceIn(128, 2048)
-        val hints = mapOf<DecodeHintType, Any>(DecodeHintType.CHARACTER_SET to "UTF-8")
+        val hints = mapOf<EncodeHintType, Any>(EncodeHintType.CHARACTER_SET to "UTF-8")
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, hints)
         val w = matrix.width
         val h = matrix.height
