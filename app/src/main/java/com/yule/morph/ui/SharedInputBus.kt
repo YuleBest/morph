@@ -53,3 +53,18 @@ object SharedInputBus {
         return raw.orEmpty().mapNotNull { it as? Uri }
     }
 }
+
+object TabNavigationBus {
+    const val EXTRA_OPEN_TASKS = "com.yule.morph.extra.OPEN_TASKS"
+
+    private val _tasksTabRequests = MutableStateFlow(0)
+    val tasksTabRequests: StateFlow<Int> = _tasksTabRequests.asStateFlow()
+
+    fun consume(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_OPEN_TASKS, false)) {
+            intent.removeExtra(EXTRA_OPEN_TASKS)
+            _tasksTabRequests.value = _tasksTabRequests.value + 1
+        }
+    }
+}

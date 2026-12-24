@@ -4,7 +4,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.annotation.SuppressLint
 import android.app.Service
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -12,14 +14,17 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.yule.morph.MainActivity
 import com.yule.morph.R
 import com.yule.morph.data.SettingsRepository
+import com.yule.morph.job.FileActions
 import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
+import com.yule.morph.ui.TabNavigationBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +40,8 @@ class ConversionForegroundService : Service() {
     private var lastNotifyMs = 0L
     private var lastSignature: String = ""
     private var wakeLock: PowerManager.WakeLock? = null
+    private var sawActiveTasks = false
+    private var lastActiveTaskIds: Set<String> = emptySet()
 
     override fun onCreate() {
         super.onCreate()
@@ -74,10 +81,19 @@ class ConversionForegroundService : Service() {
         val active = snapshot.filter { it.isActive }
         if (active.isEmpty()) {
             releaseWakeLock()
+            val finishedIds = lastActiveTaskIds
+            val shouldPostResult = sawActiveTasks && finishedIds.isNotEmpty()
+            sawActiveTasks = false
+            lastActiveTaskIds = emptySet()
             androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+            if (shouldPostResult) {
+                postCompletionNotification(snapshot.filter { it.id in finishedIds })
+            }
             stopSelf()
             return
         }
+        sawActiveTasks = true
+        lastActiveTaskIds = active.map { it.id }.toSet()
         ensureWakeLock()
 
         val live = liveStyleEnabled()
@@ -214,6 +230,101 @@ class ConversionForegroundService : Service() {
         return builder.build()
     }
 
+    /**
+     * Posts a non-promoted completion card that retains ProgressStyle visual continuity.
+     * It is non-ongoing (not stuck in status-bar live updates), stays in the shade until dismissed,
+     * and opens the Tasks tab (or directly opens the file for a single successful item).
+     */
+    @SuppressLint("MissingPermission")
+    private fun postCompletionNotification(finished: List<ConversionTask>) {
+        if (finished.isEmpty()) return
+        val succeeded = finished.count { it.status == JobStatus.SUCCEEDED }
+        val failed = finished.count { it.status == JobStatus.FAILED }
+        val cancelled = finished.count { it.status == JobStatus.CANCELLED }
+        // Pure user cancellation: user already knows, don't post another banner.
+        if (succeeded == 0 && failed == 0) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val successColor = if (isDark) 0xFF66BB6A.toInt() else 0xFF2E7D32.toInt()
+        val errorColor = if (isDark) 0xFFEF9A9A.toInt() else 0xFFC62828.toInt()
+        val barColor = if (succeeded > 0) successColor else errorColor
+
+        val progressStyle = NotificationCompat.ProgressStyle()
+            .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(100).setColor(barColor)))
+            .setStyledByProgress(true)
+            .setProgressEndIcon(IconCompat.createWithResource(this, R.drawable.ic_stat_convert))
+            .setProgressIndeterminate(false)
+            .setProgress(100)
+
+        val openTasksIntent = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java).apply {
+                putExtra(TabNavigationBus.EXTRA_OPEN_TASKS, true)
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val singleSuccess = finished.singleOrNull()?.takeIf { it.status == JobStatus.SUCCEEDED }
+        val title: String
+        val text: String
+        when {
+            failed == 0 && finished.size == 1 && singleSuccess != null -> {
+                title = "转换完成"
+                val sizeText = singleSuccess.outputSizeBytes?.let { FileActions.formatBytes(it) }
+                text = singleSuccess.outputBaseName + if (sizeText != null) "（$sizeText）" else ""
+            }
+            failed == 0 -> {
+                title = "已完成 $succeeded 项转换"
+                text = finished.take(2).joinToString("、") { it.outputBaseName } +
+                    if (finished.size > 2) " 等，点击查看结果" else "，点击查看结果"
+            }
+            succeeded == 0 -> {
+                title = "转换失败（${failed} 项）"
+                text = finished.firstNotNullOfOrNull { it.errorMessage }?.take(80) ?: "点击查看失败详情"
+            }
+            else -> {
+                title = "已完成 $succeeded 项 · 失败 $failed 项"
+                text = finished.firstNotNullOfOrNull { it.errorMessage }?.take(80) ?: "点击查看任务详情"
+            }
+        }
+
+        val builder = NotificationCompat.Builder(this, RESULT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_convert)
+            .setColor(barColor)
+            .setStyle(progressStyle)
+            .setRequestPromotedOngoing(false)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openTasksIntent)
+
+        val singleOpenIntent = singleSuccess?.let { task -> FileActions.buildOpenIntent(this, task) }
+        if (singleOpenIntent != null) {
+            val openFilePending = PendingIntent.getActivity(
+                this,
+                3,
+                singleOpenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "打开文件", openFilePending)
+        }
+        builder.addAction(0, "查看任务", openTasksIntent)
+
+        runCatching { NotificationManagerCompat.from(this).notify(RESULT_NOTIFICATION_ID, builder.build()) }
+    }
+
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val lowChannel = NotificationChannel(
@@ -241,6 +352,16 @@ class ConversionForegroundService : Service() {
             }
             manager.createNotificationChannel(liveChannel)
         }
+
+        val resultChannel = NotificationChannel(
+            RESULT_CHANNEL_ID,
+            "转换完成结果",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "任务完成或部分失败时的结果提醒（默认提示音，可在系统设置中调整）"
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(resultChannel)
     }
 
     private fun startForegroundCompat(notification: Notification) {
@@ -276,6 +397,8 @@ class ConversionForegroundService : Service() {
         private const val CHANNEL_ID = "morph_conversion_tasks"
         private const val LIVE_CHANNEL_ID = "morph_live_conversion_v1"
         private const val NOTIFICATION_ID = 1001
+        private const val RESULT_NOTIFICATION_ID = 1002
+        private const val RESULT_CHANNEL_ID = "morph_conversion_results"
         private const val LIVE_UPDATES_MIN_SDK = 36
         private const val ACTION_CANCEL_ALL = "com.yule.morph.action.CANCEL_ALL_TASKS"
 

@@ -6,12 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.yule.morph.ui.MorphApp
+import com.yule.morph.ui.TabNavigationBus
 import com.yule.morph.ui.SharedInputBus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SharedInputBus.consume(intent)
+        TabNavigationBus.consume(intent)
         enableEdgeToEdge()
         setContent {
             MorphApp()
@@ -22,5 +24,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         SharedInputBus.consume(intent)
+        TabNavigationBus.consume(intent)
     }
 }

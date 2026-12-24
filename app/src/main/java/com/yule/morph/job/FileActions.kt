@@ -81,6 +81,18 @@ object FileActions {
         }
     }
 
+    /** Builds a direct ACTION_VIEW intent for notification actions (works after process/service death). */
+    fun buildOpenIntent(context: Context, task: ConversionTask): Intent? {
+        val uriStr = task.outputUri ?: return null
+        val mime = guessMimeForTask(task)
+        val uri = toShareableUri(context, uriStr) ?: return null
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            clipData = ClipData.newRawUri("output", uri)
+        }
+    }
+
     fun openOutput(context: Context, task: ConversionTask): Boolean {
         val uriStr = task.outputUri ?: return false
         val mime = guessMimeForTask(task)

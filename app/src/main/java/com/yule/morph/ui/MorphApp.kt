@@ -102,6 +102,11 @@ fun MorphApp() {
                 selectedMainTabIndex = tab.ordinal
             }
 
+            val tasksTabRequests by TabNavigationBus.tasksTabRequests.collectAsState()
+            LaunchedEffect(tasksTabRequests) {
+                if (tasksTabRequests > 0) popToMainAndSelectTab(MorphTab.TASKS)
+            }
+
             LaunchedEffect(sharedPayload?.id) {
                 val payload = sharedPayload ?: return@LaunchedEffect
                 val inputs = withContext(Dispatchers.IO) { payload.uris.map { FileActions.fromUri(context, it) } }
