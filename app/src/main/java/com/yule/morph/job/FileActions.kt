@@ -99,6 +99,7 @@ object FileActions {
     }
 
     private fun guessMimeForTask(task: ConversionTask): String {
+        if (task.outputDisplayPath?.endsWith(".zip", ignoreCase = true) == true) return "application/zip"
         task.audioParams?.let { if (task.mode == ConversionMode.AUDIO) return it.format.mimeType }
         task.imageParams?.let { params ->
             if (task.mode == ConversionMode.IMAGE || task.mode == ConversionMode.GIF_TO_WEBP) {

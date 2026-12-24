@@ -3,6 +3,8 @@ package com.yule.morph.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,297 +14,292 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.yule.morph.conversion.ImageOutputFormat
-import com.yule.morph.job.ConversionMode
+import com.yule.morph.conversion.SourceFormat
+import com.yule.morph.conversion.TargetCatalog
+import com.yule.morph.conversion.TargetPreset
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
+import com.yule.morph.job.InputInspector
 import com.yule.morph.ui.components.MorphPageScaffold
-import com.yule.morph.ui.theme.MorphColors
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Audio
-import top.yukonga.miuix.kmp.icon.symbol.ConvertToGif
-import top.yukonga.miuix.kmp.icon.symbol.Image
-import top.yukonga.miuix.kmp.icon.symbol.Security1
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun HomeScreen(
     outerPadding: PaddingValues,
     ambientBackground: Boolean,
-    onNavigateToAudio: (List<InputFileInfo>) -> Unit,
-    onNavigateToImage: (ConversionMode, List<InputFileInfo>, ImageOutputFormat?) -> Unit
+    onNavigateToConvert: (String, List<InputFileInfo>) -> Unit,
+    onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var pendingGifMode by remember { mutableStateOf(ConversionMode.GIF_TO_WEBP) }
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var pendingTag by remember { mutableStateOf("AUTO") }
 
-    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    val generalPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) {
-            onNavigateToAudio(uris.map { FileActions.fromUri(context, it) })
+            val tag = pendingTag
+            val infos = uris.map { FileActions.fromUri(context, it) }
+            if (tag == "AUTO") {
+                onShowMessage("正在识别文件格式并生成推荐…")
+                scope.launch {
+                    val sources = infos.map { InputInspector.inspectCached(context, it).format }
+                    val best = TargetCatalog.recommendedTargets(sources).firstOrNull()
+                        ?: TargetCatalog.all.first { it.id == "audio_mp3" }
+                    onNavigateToConvert(best.id, infos)
+                }
+            } else {
+                onNavigateToConvert(tag.removePrefix("PRESET:"), infos)
+            }
         }
     }
-    val imagePhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 100)) { uris ->
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 100)) { uris ->
         if (!uris.isNullOrEmpty()) {
-            onNavigateToImage(ConversionMode.IMAGE, uris.map { FileActions.fromUri(context, it) }, null)
+            val infos = uris.map { FileActions.fromUri(context, it) }
+            scope.launch {
+                val sources = infos.map { InputInspector.inspectCached(context, it).format }
+                val best = TargetCatalog.recommendedTargets(sources).firstOrNull()
+                    ?: TargetCatalog.all.first { it.id == "image_jpg" }
+                onNavigateToConvert(best.id, infos)
+            }
         }
     }
-    val imageSafPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (!uris.isNullOrEmpty()) {
-            onNavigateToImage(ConversionMode.IMAGE, uris.map { FileActions.fromUri(context, it) }, null)
-        }
+
+    val openPreset: (String) -> Unit = { presetId ->
+        pendingTag = "PRESET:$presetId"
+        generalPicker.launch(arrayOf("*/*"))
     }
-    val icoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (!uris.isNullOrEmpty()) {
-            onNavigateToImage(ConversionMode.IMAGE, uris.map { FileActions.fromUri(context, it) }, ImageOutputFormat.ICO)
-        }
-    }
-    val gifToolPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (!uris.isNullOrEmpty()) {
-            onNavigateToImage(pendingGifMode, uris.map { FileActions.fromUri(context, it) }, null)
-        }
-    }
-    val sequencePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (!uris.isNullOrEmpty()) {
-            onNavigateToImage(ConversionMode.IMAGES_TO_GIF, uris.map { FileActions.fromUri(context, it) }, null)
-        }
-    }
+
+    val searchResults = remember(query) { TargetCatalog.search(query) }
 
     MorphPageScaffold(
         title = "Morph",
-        subtitle = "纯本地离线格式转换",
+        subtitle = "离线格式转换 · 支持音视频、图片、PDF、表格与字幕",
         outerPadding = outerPadding,
         ambientBackground = ambientBackground
     ) {
-        item(key = "hero") {
+        item(key = "search-box") {
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                label = "搜索格式或功能，如 MP3、PDF、ICO、字幕",
+                useLabelAsPlaceholder = true,
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+
+        item(key = "quick-actions") {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                insideMargin = PaddingValues(20.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                insideMargin = PaddingValues(16.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(
-                        icon = { Icon(MiuixIcons.Symbol.ConvertToGif.toImageVector(), contentDescription = null, tint = Color.White) },
-                        background = Color(0xFF4F5DFF)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            text = "Morph 格式转换",
-                            style = MiuixTheme.textStyles.title4,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "纯本地离线 · 音频 / 图片 / GIF / ICO",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
+                Text(
+                    text = "不用挑工具：选文件后自动识别真实格式（扩展名不符也能识别），并推荐常用目标格式。",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            pendingTag = "AUTO"
+                            generalPicker.launch(arrayOf("*/*"))
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColorsPrimary()
+                    ) {
+                        Text("选文件自动推荐")
                     }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        MiuixIcons.Symbol.Security1.toImageVector(),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MorphColors.AccentImageLight
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "零网络权限 · 支持系统「分享 → Morph」导入",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    )
+                    Button(
+                        onClick = { photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors()
+                    ) {
+                        Text("相册选图")
+                    }
                 }
             }
         }
 
-        item(key = "audio-title") { SmallTitle(text = "音频转换") }
-        item(key = "audio-card") {
-            CategoryCard(
-                title = "音频格式转换",
-                summary = "输出 MP3 / WAV / FLAC / M4A / OGG / OPUS，支持 WMA / APE / AC3 等输入",
-                icon = { Icon(MiuixIcons.Symbol.Audio.toImageVector(), contentDescription = null, tint = Color.White) },
-                accent = MorphColors.AccentAudioLight,
-                buttonText = "选择音频文件",
-                onClick = { audioPicker.launch(arrayOf("audio/*", "application/ogg")) }
-            )
-        }
-
-        item(key = "image-title") { SmallTitle(text = "图片转换") }
-        item(key = "image-card") {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                insideMargin = PaddingValues(20.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(
-                        icon = { Icon(MiuixIcons.Symbol.Image.toImageVector(), contentDescription = null, tint = Color.White) },
-                        background = MorphColors.AccentImageLight
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column {
+        if (query.isNotBlank()) {
+            item(key = "search-title") {
+                SmallTitle(text = "搜索结果（${searchResults.size}）")
+            }
+            if (searchResults.isEmpty()) {
+                item(key = "search-empty") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(20.dp)
+                    ) {
                         Text(
-                            text = "图片格式互转",
-                            style = MiuixTheme.textStyles.title4,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "JPG / PNG / WebP / BMP / TIFF，支持 HEIC 输入解码与尺寸质量调整",
+                            text = "没有找到「$query」相关工具，试试输入格式后缀（如 mp3、webp、pdf、srt）或功能名（如 提取音频、图标）。",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            imagePhotoPicker.launch(
-                                androidx.activity.result.PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly
-                                )
+            } else {
+                item(key = "search-results") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(0.dp)
+                    ) {
+                        searchResults.forEach { preset ->
+                            ArrowPreference(
+                                title = preset.label,
+                                summary = preset.description,
+                                onClick = { openPreset(preset.id) }
                             )
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColorsPrimary()
-                    ) {
-                        Text("相册选图")
-                    }
-                    Button(
-                        onClick = { imageSafPicker.launch(arrayOf("image/*")) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors()
-                    ) {
-                        Text("文件管理器")
+                        }
                     }
                 }
             }
-        }
-
-        item(key = "special-title") { SmallTitle(text = "动图与图标工具") }
-        item(key = "special-card") {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                insideMargin = PaddingValues(0.dp)
-            ) {
-                ArrowPreference(
-                    title = "GIF → 动态 WebP",
-                    summary = "保留动画与循环效果，体积更小",
-                    onClick = {
-                        pendingGifMode = ConversionMode.GIF_TO_WEBP
-                        gifToolPicker.launch(arrayOf("image/gif"))
+        } else {
+            item(key = "popular-title") { SmallTitle(text = "热门目标（点击直接选文件）") }
+            item(key = "popular-chips") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TargetCatalog.popularPresets().forEach { preset ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MiuixTheme.colorScheme.surfaceContainer)
+                                .clickable { openPreset(preset.id) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = preset.shortName,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                        }
                     }
-                )
-                ArrowPreference(
-                    title = "GIF → 逐帧图片（ZIP）",
-                    summary = "逐帧导出为 PNG 或 JPG 并打包成 ZIP",
-                    onClick = {
-                        pendingGifMode = ConversionMode.GIF_TO_FRAMES
-                        gifToolPicker.launch(arrayOf("image/gif"))
-                    }
-                )
-                ArrowPreference(
-                    title = "图片序列 → GIF 动图",
-                    summary = "多选图片按顺序合成高清调色板 GIF",
-                    onClick = { sequencePicker.launch(arrayOf("image/*")) }
-                )
-                ArrowPreference(
-                    title = "图片 → 多尺寸 ICO 图标",
-                    summary = "自动居中裁方，生成 16–256 像素多尺寸合一图标",
-                    onClick = { icoPicker.launch(arrayOf("image/*")) }
-                )
+                }
             }
+
+            toolGroup(
+                title = "音频与视频提取",
+                items = listOf(
+                    QuickEntry("音频转码（MP3 / FLAC / M4A / WAV）", "支持新增 WMA / AIFF / ALAC / AC3 / 24-bit WAV", "audio_mp3"),
+                    QuickEntry("视频提取音频", "从 MP4 / MKV / MOV 等视频中抽出音轨", "audio_mp3"),
+                    QuickEntry("视频转 GIF 动图", "可调帧率与尺寸、调色板优化", "video_gif"),
+                    QuickEntry("视频抽帧导出图片", "按时间间隔抽帧打包 ZIP", "video_frames")
+                ),
+                onClick = { openPreset(it.id) }
+            )
+            toolGroup(
+                title = "图片与图标",
+                items = listOf(
+                    QuickEntry("图片格式互转", "JPG / PNG / WebP / BMP / TIFF / QOI / TGA / PCX / SGI", "image_jpg"),
+                    QuickEntry("ICO 图标（Windows 多尺寸）", "16–256 像素多尺寸合一", "image_ico"),
+                    QuickEntry("ICNS 苹果图标（macOS 多尺寸）", "16–1024 像素多尺寸合一", "image_icns"),
+                    QuickEntry("压缩图片体积 / 改尺寸", "转为高质量 JPG 或 WebP", "image_webp")
+                ),
+                onClick = { openPreset(it.id) }
+            )
+            toolGroup(
+                title = "动图工坊",
+                items = listOf(
+                    QuickEntry("GIF → 动态 WebP", "保留动画，体积更小", "gif_webp"),
+                    QuickEntry("GIF → APNG（无损动态 PNG）", "透明背景无损动图", "gif_apng"),
+                    QuickEntry("APNG → GIF", "动态 PNG 转通用 GIF", "apng_gif"),
+                    QuickEntry("多张图片合成 GIF", "可调顺序与帧率", "img_gif")
+                ),
+                onClick = { openPreset(it.id) }
+            )
+            toolGroup(
+                title = "PDF 工具",
+                items = listOf(
+                    QuickEntry("多张图片合成 PDF", "A4 页面排版、边距可调", "img_pdf"),
+                    QuickEntry("PDF 页面转 PNG 图片", "指定页码范围，打包 ZIP 或入相册", "pdf_to_png"),
+                    QuickEntry("PDF 页面转 JPG 图片", "清晰可调，适合预览与分享", "pdf_to_jpg")
+                ),
+                onClick = { openPreset(it.id) }
+            )
+            toolGroup(
+                title = "表格、文档与字幕",
+                items = listOf(
+                    QuickEntry("Excel (XLSX) 转 CSV", "多工作表支持，中文不乱码", "xlsx_csv"),
+                    QuickEntry("CSV 转 Excel (XLSX)", "保留文本不丢精度", "csv_xlsx"),
+                    QuickEntry("Word (DOCX) 提取文字 / Markdown", "提取段落标题与表格文字", "docx_md"),
+                    QuickEntry("字幕互转（SRT / VTT / ASS）", "自动识别编码，支持改源格式", "subtitle_srt"),
+                    QuickEntry("LRC 歌词转换", "歌词时间轴与字幕互转", "subtitle_lrc")
+                ),
+                onClick = { openPreset(it.id) }
+            )
+            toolGroup(
+                title = "矢量图 SVG 工具",
+                items = listOf(
+                    QuickEntry("SVG 渲染为高清 PNG", "自定义宽度像素，保留透明背景", "svg_png"),
+                    QuickEntry("SVG 转矢量 PDF", "线条文字保持矢量清晰", "svg_pdf"),
+                    QuickEntry("SVG ↔ SVGZ 压缩解压", "纯本地 GZip 压缩与还原", "svg_svgz")
+                ),
+                onClick = { openPreset(it.id) }
+            )
         }
     }
 }
 
-@Composable
-private fun CategoryCard(
+private data class QuickEntry(val title: String, val summary: String, val id: String)
+
+private fun androidx.compose.foundation.lazy.LazyListScope.toolGroup(
     title: String,
-    summary: String,
-    icon: @Composable () -> Unit,
-    accent: Color,
-    buttonText: String,
-    onClick: () -> Unit
+    items: List<QuickEntry>,
+    onClick: (QuickEntry) -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        insideMargin = PaddingValues(20.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(icon = icon, background = accent)
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.title4,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    item(key = "title_${title}") { SmallTitle(text = title) }
+    item(key = "group_${title}") {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            insideMargin = PaddingValues(0.dp)
+        ) {
+            items.forEach { entry ->
+                ArrowPreference(
+                    title = entry.title,
+                    summary = entry.summary,
+                    onClick = { onClick(entry) }
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColorsPrimary()
-        ) {
-            Text(buttonText)
-        }
-    }
-}
-
-@Composable
-private fun IconBadge(
-    icon: @Composable () -> Unit,
-    background: Color
-) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background),
-        contentAlignment = Alignment.Center
-    ) {
-        icon()
     }
 }

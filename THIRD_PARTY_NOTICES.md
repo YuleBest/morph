@@ -20,6 +20,12 @@ Morph 应用自身代码依据根目录 `LICENSE`（MIT + NO CLAUDE License, `MI
 - 项目：https://github.com/compose-miuix-ui/miuix
 - 许可证：Apache License 2.0
 
+## AndroidSVG
+
+- 库：`com.caverock:androidsvg-aar:1.4`（用于本地 SVG 矢量图解析与渲染）
+- 项目：https://github.com/BigBadaboom/androidsvg
+- 许可证：Apache License 2.0
+
 ## AndroidX / Jetpack Compose / Kotlin
 
 - 项目：https://developer.android.com/ 、https://kotlinlang.org/

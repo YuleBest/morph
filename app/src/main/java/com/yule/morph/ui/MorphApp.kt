@@ -26,18 +26,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.yule.morph.conversion.TargetCatalog
 import com.yule.morph.data.SettingsRepository
 import com.yule.morph.job.FileActions
+import com.yule.morph.job.InputFileInfo
+import com.yule.morph.job.InputInspector
 import com.yule.morph.ui.components.MorphBottomBar
 import com.yule.morph.ui.components.MorphTab
 import com.yule.morph.ui.components.rememberBlurBackdrop
 import com.yule.morph.ui.navigation.Route
-import com.yule.morph.conversion.ImageOutputFormat
-import com.yule.morph.job.ConversionMode
-import com.yule.morph.job.InputFileInfo
-import com.yule.morph.ui.screens.AudioConfigScreen
+import com.yule.morph.ui.screens.ConvertSetupScreen
 import com.yule.morph.ui.screens.HomeScreen
-import com.yule.morph.ui.screens.ImageConfigScreen
 import com.yule.morph.ui.screens.SettingsScreen
 import com.yule.morph.ui.screens.TasksScreen
 import com.yule.morph.ui.theme.LocalBackgroundBlurEnabled
@@ -97,21 +96,19 @@ fun MorphApp() {
                 selectedMainTabIndex = tab.ordinal
             }
 
-            // Handle files shared from other apps via ACTION_SEND / ACTION_SEND_MULTIPLE.
+            // Shared files from other apps: detect formats and jump straight to recommendations.
             LaunchedEffect(sharedPayload?.id) {
                 val payload = sharedPayload ?: return@LaunchedEffect
                 val inputs = withContext(Dispatchers.IO) { payload.uris.map { FileActions.fromUri(context, it) } }
                 SharedInputBus.clear(payload.id)
                 if (inputs.isEmpty()) return@LaunchedEffect
-                val isAudio = payload.mimeType?.startsWith("audio") == true ||
-                    inputs.first().mimeType?.startsWith("audio") == true
+                showMessage("正在识别分享文件格式…")
+                val sources = inputs.map { InputInspector.inspectCached(context, it).format }
+                val best = TargetCatalog.recommendedTargets(sources).firstOrNull()
+                    ?: TargetCatalog.all.first { it.id == "audio_mp3" }
                 selectedMainTabIndex = MorphTab.CONVERT.ordinal
                 while (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex)
-                if (isAudio) {
-                    rootBackStack.add(Route.AudioConfig(inputs))
-                } else {
-                    rootBackStack.add(Route.ImageConfig(ConversionMode.IMAGE, inputs, null))
-                }
+                rootBackStack.add(Route.ConvertSetup(best.id, inputs))
             }
 
             Box(
@@ -136,28 +133,15 @@ fun MorphApp() {
                             selectedTabIndex = selectedMainTabIndex,
                             onSelectedTabChange = { selectedMainTabIndex = it },
                             ambientBackgroundEnabled = ambientBackgroundEnabled,
-                            onNavigateToAudio = { inputs -> rootBackStack.add(Route.AudioConfig(inputs)) },
-                            onNavigateToImage = { mode, inputs, format ->
-                                rootBackStack.add(Route.ImageConfig(mode, inputs, format))
-                            }
-                        )
-                    }
-                    entry<Route.AudioConfig> { route ->
-                        AudioConfigScreen(
-                            initialInputs = route.inputs,
-                            ambientBackground = ambientBackgroundEnabled,
-                            onBack = { if (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex) },
-                            onStarted = {
-                                popToMainAndSelectTab(MorphTab.TASKS)
-                                showMessage("已加入转换队列，正在后台处理")
+                            onNavigateToConvert = { presetId, inputs ->
+                                rootBackStack.add(Route.ConvertSetup(presetId, inputs))
                             },
                             onShowMessage = showMessage
                         )
                     }
-                    entry<Route.ImageConfig> { route ->
-                        ImageConfigScreen(
-                            initialMode = route.mode,
-                            initialFormat = route.initialFormat,
+                    entry<Route.ConvertSetup> { route ->
+                        ConvertSetupScreen(
+                            targetPresetId = route.targetPresetId,
                             initialInputs = route.inputs,
                             ambientBackground = ambientBackgroundEnabled,
                             onBack = { if (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex) },
@@ -179,8 +163,8 @@ private fun MainTabsScaffold(
     selectedTabIndex: Int,
     onSelectedTabChange: (Int) -> Unit,
     ambientBackgroundEnabled: Boolean,
-    onNavigateToAudio: (List<InputFileInfo>) -> Unit,
-    onNavigateToImage: (ConversionMode, List<InputFileInfo>, ImageOutputFormat?) -> Unit
+    onNavigateToConvert: (String, List<InputFileInfo>) -> Unit,
+    onShowMessage: (String) -> Unit
 ) {
     val initialTab = MorphTab.entries.getOrNull(selectedTabIndex) ?: MorphTab.CONVERT
     val pagerState = rememberPagerState(
@@ -250,8 +234,8 @@ private fun MainTabsScaffold(
                     MorphTab.CONVERT -> HomeScreen(
                         outerPadding = outerPadding,
                         ambientBackground = ambientBackgroundEnabled,
-                        onNavigateToAudio = onNavigateToAudio,
-                        onNavigateToImage = onNavigateToImage
+                        onNavigateToConvert = onNavigateToConvert,
+                        onShowMessage = onShowMessage
                     )
                     MorphTab.TASKS -> TasksScreen(
                         outerPadding = outerPadding,
