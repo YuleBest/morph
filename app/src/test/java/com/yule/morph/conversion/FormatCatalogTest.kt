@@ -27,6 +27,9 @@ class FormatCatalogTest {
     fun extensionLookupHandlesUppercaseAndDots() {
         assertEquals(AudioOutputFormat.MP3, findAudioOutputFormat(".MP3"))
         assertEquals(AudioOutputFormat.M4A, findAudioOutputFormat("M4A"))
+        assertEquals(AudioOutputFormat.FLAC, findAudioOutputFormat("track.FLAC"))
+        assertEquals("flac", fileExtensionOf("/storage/emulated/0/a.b.flac"))
+        assertEquals("mp3", fileExtensionOf(".MP3"))
         assertNull(findAudioOutputFormat("unknown_ext"))
     }
 

@@ -89,8 +89,12 @@ enum class SpecialImageWorkflow(val label: String, val outputLabel: String) {
     IMAGES_TO_GIF("图片序列 → GIF 动图", "GIF 动图")
 }
 
-fun fileExtensionOf(fileName: String): String =
-    fileName.substringAfterLast('.', "").trim().lowercase(Locale.ROOT)
+fun fileExtensionOf(fileName: String): String {
+    val trimmed = fileName.trim().trimStart('.')
+    val lastDot = trimmed.lastIndexOf('.')
+    val raw = if (lastDot >= 0) trimmed.substring(lastDot + 1) else trimmed
+    return raw.trim().lowercase(Locale.ROOT)
+}
 
 fun findAudioOutputFormat(extension: String): AudioOutputFormat? =
     AudioOutputFormat.entries.firstOrNull { it.extension == fileExtensionOf(extension) }
