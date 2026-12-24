@@ -147,7 +147,7 @@ internal fun ConvertSetupMaterial(
         }
 
         item(key = "files_header") {
-            M3SectionHeader(text = "文件（${state.inputsCount}）")
+            M3SectionHeader(title = "文件（${state.inputsCount}）")
         }
 
         items(state.files.size, key = { idx -> "${state.files[idx].uri}#$idx" }) { index ->

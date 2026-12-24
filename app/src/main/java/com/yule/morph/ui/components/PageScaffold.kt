@@ -74,8 +74,8 @@ fun MaterialPageScaffold(
                         }
                     }
                 },
-                navigationIcon = if (onBack != null) {
-                    {
+                navigationIcon = {
+                    if (onBack != null) {
                         IconButton(onClick = onBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -84,7 +84,7 @@ fun MaterialPageScaffold(
                             )
                         }
                     }
-                } else null,
+                },
                 actions = actions,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -147,7 +147,7 @@ fun MiuixPageScaffold(
             } else {
                 top.yukonga.miuix.kmp.basic.TopAppBar(
                     title = title,
-                    subtitle = subtitle.ifBlank { null },
+                    subtitle = subtitle,
                     navigationIcon = navigationIcon,
                     actions = actions,
                     scrollBehavior = scrollBehavior

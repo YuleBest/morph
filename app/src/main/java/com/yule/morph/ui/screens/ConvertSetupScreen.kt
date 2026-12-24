@@ -154,6 +154,7 @@ fun ConvertSetupScreen(
     var vidLoop by rememberSaveable { mutableStateOf(true) }
     var vidExtractFps by rememberSaveable { mutableStateOf("1") }
     var vidFrameJpeg by rememberSaveable { mutableStateOf(false) }
+    var vidFrameQuality by rememberSaveable { mutableStateOf(90) }
     // PDF
     var pdfPageRange by rememberSaveable { mutableStateOf("") }
     var pdfRenderW by rememberSaveable { mutableStateOf(1440) }

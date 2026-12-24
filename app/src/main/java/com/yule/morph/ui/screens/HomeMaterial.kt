@@ -73,7 +73,7 @@ internal fun HomeMaterial(
 
         if (state.query.isNotBlank()) {
             item(key = "search_header") {
-                M3SectionHeader(text = "搜索结果（${state.searchResults.size}）")
+                M3SectionHeader(title = "搜索结果（${state.searchResults.size}）")
             }
             if (state.searchResults.isEmpty()) {
                 item(key = "search_empty") {
@@ -177,7 +177,7 @@ internal fun HomeMaterial(
             }
         }
 
-        item(key = "popular_header") { M3SectionHeader(text = "常用") }
+        item(key = "popular_header") { M3SectionHeader(title = "常用") }
         item(key = "popular_chips") {
             Row(
                 modifier = Modifier
@@ -206,7 +206,7 @@ private fun LazyListScope.m3HomeToolGroup(
     group: HomeToolGroup,
     onOpenPreset: (String) -> Unit
 ) {
-    item(key = "group_header_${group.title}") { M3SectionHeader(text = group.title) }
+    item(key = "group_header_${group.title}") { M3SectionHeader(title = group.title) }
     itemsIndexed(group.items, key = { _, entry -> "${group.title}_${entry.title}" }) { index, entry ->
         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
             M3SegmentedItem(

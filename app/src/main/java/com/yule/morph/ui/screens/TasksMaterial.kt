@@ -110,7 +110,7 @@ internal fun TasksMaterial(
         }
 
         item(key = "list_header") {
-            M3SectionHeader(text = "${state.visibleTasks.size} 个任务")
+            M3SectionHeader(title = "${state.visibleTasks.size} 个任务")
         }
         items(state.visibleTasks.size, key = { state.visibleTasks[it].id }) { index ->
             M3TaskCard(
