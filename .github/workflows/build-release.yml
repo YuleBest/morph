@@ -49,6 +49,22 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
 
+      - name: Fetch pinned FFmpeg prebuilt binary
+        env:
+          FFMPEG_TAG: "ffmpeg-8.0.4-r1"
+          FFMPEG_ARCHIVE_SHA256: "9a276bff6105cfdc65ff2dfcfb6f458a473e57d4493c0fc039d247c07429d87b"
+          FFMPEG_BIN_SHA256: "3573437a8fe209115c1df5e2ca42f0ffeaa4d0e26a56da1ce0e9f3921e9e539a"
+        run: |
+          mkdir -p "$RUNNER_TEMP/morph-ffmpeg" app/build/generated/ffmpegJniLibs/arm64-v8a
+          curl -fL --http1.1 --retry 3 --max-time 180 \
+            -o "$RUNNER_TEMP/morph-ffmpeg/prebuilt.tar.gz" \
+            "https://github.com/YuleBest/morph/releases/download/${FFMPEG_TAG}/morph-ffmpeg-android-arm64-v8a.tar.gz"
+          echo "${FFMPEG_ARCHIVE_SHA256}  $RUNNER_TEMP/morph-ffmpeg/prebuilt.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/morph-ffmpeg/prebuilt.tar.gz" -C "$RUNNER_TEMP/morph-ffmpeg" libffmpeg_exec.so
+          echo "${FFMPEG_BIN_SHA256}  $RUNNER_TEMP/morph-ffmpeg/libffmpeg_exec.so" | sha256sum -c -
+          cp "$RUNNER_TEMP/morph-ffmpeg/libffmpeg_exec.so" app/build/generated/ffmpegJniLibs/arm64-v8a/libffmpeg_exec.so
+          chmod 0755 app/build/generated/ffmpegJniLibs/arm64-v8a/libffmpeg_exec.so
+
       - name: Unit tests and release build
         env:
           MORPH_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
@@ -68,8 +84,10 @@ jobs:
           path = "app/build/outputs/apk/release/morph-arm64-v8a-release.apk"
           with zipfile.ZipFile(path) as z:
               libs = [n for n in z.namelist() if n.startswith("lib/")]
+              ffmpeg_info = z.getinfo("lib/arm64-v8a/libffmpeg_exec.so")
+          assert ffmpeg_info.file_size > 1_000_000, f"libffmpeg_exec.so 体积异常: {ffmpeg_info.file_size}"
           assert all(n.startswith("lib/arm64-v8a/") for n in libs), f"混入其他 ABI 库: {libs[:10]}"
-          print(f"arm64-v8a Release 包 ABI 校验通过，原生库条目数: {len(libs)}")
+          print(f"arm64-v8a Release 包校验通过，libffmpeg_exec.so 大小 {ffmpeg_info.file_size / 1048576:.1f} MB")
           PY
 
       - name: Upload release APK

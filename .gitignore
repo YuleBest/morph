@@ -14,3 +14,5 @@ keystore.properties
 *.keystore
 *.p12
 *.pem
+
+.ffmpeg-build/

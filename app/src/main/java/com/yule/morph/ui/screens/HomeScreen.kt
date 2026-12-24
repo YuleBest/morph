@@ -1,5 +1,7 @@
 package com.yule.morph.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.yule.morph.job.FileActions
+import com.yule.morph.job.InputFileInfo
 import com.yule.morph.ui.components.MorphDropdown
 import com.yule.morph.ui.components.MorphPageScaffold
 import com.yule.morph.ui.theme.MorphColors
@@ -40,8 +45,16 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun HomeScreen(
     outerPadding: PaddingValues,
     ambientBackground: Boolean,
+    onNavigateToAudio: (List<InputFileInfo>) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) {
+            onNavigateToAudio(uris.map { FileActions.fromUri(context, it) })
+        }
+    }
+
     MorphPageScaffold(
         title = "Morph",
         subtitle = "纯本地离线格式转换",
@@ -86,7 +99,7 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Miuix 0.9.5-rc06 · HyperOS 4 Glass",
+                        text = "支持系统「分享 → Morph」直接导入音频文件",
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
@@ -98,21 +111,21 @@ fun HomeScreen(
         item(key = "audio-card") {
             CategoryCard(
                 title = "音频转换",
-                summary = "MP3 / WAV / FLAC / M4A / OGG / OPUS，码率与采样率可调",
+                summary = "MP3 / WAV / FLAC / M4A / OGG / OPUS，兼容 WMA / APE / AC3 等输入",
                 icon = { Icon(MiuixIcons.Symbol.Audio.toImageVector(), contentDescription = null, tint = Color.White) },
                 accent = MorphColors.AccentAudioLight,
-                buttonText = "选择音频",
-                onClick = { onShowMessage("音频转换将在 FFmpeg 引擎接入后开放（M3）") }
+                buttonText = "选择音频文件",
+                onClick = { audioPicker.launch(arrayOf("audio/*")) }
             )
         }
         item(key = "image-card") {
             CategoryCard(
                 title = "图片转换",
-                summary = "JPG / PNG / WebP / BMP / TIFF 互转，尺寸与质量压缩",
+                summary = "JPG / PNG / WebP / BMP / TIFF 互转，尺寸与质量压缩（M4 开放）",
                 icon = { Icon(MiuixIcons.Symbol.Image.toImageVector(), contentDescription = null, tint = Color.White) },
                 accent = MorphColors.AccentImageLight,
-                buttonText = "选择图片",
-                onClick = { onShowMessage("图片转换将在引擎接入后开放（M4）") }
+                buttonText = "即将开放",
+                onClick = { onShowMessage("图片转换正在接入，将在下一里程碑开放") }
             )
         }
 

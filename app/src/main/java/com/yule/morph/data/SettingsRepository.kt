@@ -18,6 +18,7 @@ object SettingsRepository {
     private const val KEY_AMBIENT = "ambient_background_enabled"
     private const val KEY_SQUIRCLE = "squircle_enabled"
     private const val KEY_CONCURRENCY = "task_concurrency"
+    private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
 
     private lateinit var prefs: SharedPreferences
 
@@ -45,6 +46,9 @@ object SettingsRepository {
     private val _taskConcurrency = MutableStateFlow(2)
     val taskConcurrency: StateFlow<Int> = _taskConcurrency.asStateFlow()
 
+    private val _outputTreeUri = MutableStateFlow<String?>(null)
+    val outputTreeUri: StateFlow<String?> = _outputTreeUri.asStateFlow()
+
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _darkModeOverride.value = prefs.getInt(KEY_DARK_MODE, -1).coerceIn(-1, 1)
@@ -55,6 +59,7 @@ object SettingsRepository {
         _ambientBackgroundEnabled.value = prefs.getBoolean(KEY_AMBIENT, true)
         _squircleEnabled.value = prefs.getBoolean(KEY_SQUIRCLE, true)
         _taskConcurrency.value = prefs.getInt(KEY_CONCURRENCY, 2).coerceIn(1, 4)
+        _outputTreeUri.value = prefs.getString(KEY_OUTPUT_TREE_URI, null)
     }
 
     private inline fun <reified T : Enum<T>> enumPref(key: String, fallback: T): T {
@@ -102,5 +107,10 @@ object SettingsRepository {
         val normalized = value.coerceIn(1, 4)
         _taskConcurrency.value = normalized
         prefs.edit().putInt(KEY_CONCURRENCY, normalized).apply()
+    }
+
+    fun setOutputTreeUri(uri: String?) {
+        _outputTreeUri.value = uri
+        prefs.edit().putString(KEY_OUTPUT_TREE_URI, uri).apply()
     }
 }

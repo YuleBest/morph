@@ -36,6 +36,7 @@ fun MorphPageScaffold(
     outerPadding: PaddingValues,
     ambientBackground: Boolean,
     subtitle: String = "",
+    navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit
 ) {
@@ -55,6 +56,7 @@ fun MorphPageScaffold(
                 backdrop = backdrop,
                 scrollBehavior = scrollBehavior,
                 progressiveBlur = backdrop != null,
+                navigationIcon = navigationIcon,
                 actions = actions
             )
         }

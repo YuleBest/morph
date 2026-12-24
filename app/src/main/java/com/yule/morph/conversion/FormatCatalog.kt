@@ -45,6 +45,7 @@ enum class AudioOutputFormat(
         mimeType = "audio/mp4",
         label = "M4A (AAC)",
         codecName = "aac",
+        containerName = "ipod",
         defaultBitrate = "192k"
     ),
     OGG(

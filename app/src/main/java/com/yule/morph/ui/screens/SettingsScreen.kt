@@ -1,5 +1,10 @@
 package com.yule.morph.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -7,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.yule.morph.BuildConfig
 import com.yule.morph.data.SettingsRepository
@@ -16,6 +22,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
@@ -31,7 +38,18 @@ fun SettingsScreen(
     val backgroundBlurEnabled by SettingsRepository.backgroundBlurEnabled.collectAsState()
     val squircleEnabled by SettingsRepository.squircleEnabled.collectAsState()
     val taskConcurrency by SettingsRepository.taskConcurrency.collectAsState()
+    val outputTreeUri by SettingsRepository.outputTreeUri.collectAsState()
+    val context = LocalContext.current
     val shaderSupported = isRuntimeShaderSupported()
+
+    val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            SettingsRepository.setOutputTreeUri(uri.toString())
+            Toast.makeText(context, "已启用自定义输出目录", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val paletteOptions = listOf(
         ThemePaletteStyle.TonalSpot to "柔和色调（Tonal Spot）",
@@ -134,6 +152,25 @@ fun SettingsScreen(
                         SettingsRepository.setTaskConcurrency(concurrencyValues.getOrElse(index) { 2 })
                     }
                 )
+                ArrowPreference(
+                    title = "输出目录",
+                    summary = if (outputTreeUri.isNullOrBlank()) {
+                        "默认：按类型自动保存到 Music / Pictures / Download 下的 Morph 目录"
+                    } else {
+                        "自定义目录：" + (Uri.parse(outputTreeUri).lastPathSegment ?: outputTreeUri.orEmpty())
+                    },
+                    onClick = { treeLauncher.launch(null) }
+                )
+                if (!outputTreeUri.isNullOrBlank()) {
+                    ArrowPreference(
+                        title = "恢复默认输出目录",
+                        summary = "改回系统音乐库 / 相册 / Download 自动归类保存",
+                        onClick = {
+                            SettingsRepository.setOutputTreeUri(null)
+                            Toast.makeText(context, "已恢复默认保存位置", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
             }
         }
 
