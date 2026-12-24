@@ -47,7 +47,8 @@ class TargetAndIconContainerTest {
         assertTrue(xlsxRecs.any { it.targetToken == "csv" })
 
         val pdfRecs = TargetCatalog.recommendedTargets(listOf(SourceFormat.PDF))
-        assertTrue(pdfRecs.all { it.mode == com.yule.morph.job.ConversionMode.PDF_TO_IMAGES })
+        assertTrue(pdfRecs.take(2).all { it.mode == com.yule.morph.job.ConversionMode.PDF_TO_IMAGES })
+        assertTrue(pdfRecs.any { it.id == "pdf_merge" })
 
         val srtRecs = TargetCatalog.recommendedTargets(listOf(SourceFormat.SRT))
         assertTrue(srtRecs.first().targetToken != "srt")

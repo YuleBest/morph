@@ -64,8 +64,8 @@ class EbookAndMobiTest {
         assertTrue(MobiLiteReader.palmDocUnpack(prefix).contentEquals(expectedPrefix))
 
         // Branch 4: back-reference overlap m=1, n=5 repeats previous 'Z' five times
-        // first byte 0x80 | (1 shr 3)=0x80, second ((1 and 7) shl 5) | (5-3) = 34
-        val runInput = byteArrayOf('Z'.code.toByte(), 0x80.toByte(), 34)
+        val code = 0x8000 or (1 shl 3) or (5 - 3)
+        val runInput = byteArrayOf('Z'.code.toByte(), (code shr 8).toByte(), (code and 0xFF).toByte())
         assertEquals("ZZZZZZ", String(MobiLiteReader.palmDocUnpack(runInput), StandardCharsets.US_ASCII))
     }
 

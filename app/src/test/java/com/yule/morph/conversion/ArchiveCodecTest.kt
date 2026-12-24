@@ -31,10 +31,10 @@ class ArchiveCodecTest {
             assertTrue("$format output should exist", out.length() > 0)
             val destDir = temp.newFolder("extract_${format.name}")
             val items = ArchiveCodec.extract(out, destDir)
-            assertEquals(2, items.size)
+            assertEquals("format=$format items=$items", 2, items.size)
             val byName = items.associateBy { it.originalRelativeName }
-            assertTrue(byName.containsKey("dir/a.txt"))
-            assertTrue(byName.containsKey("dir/sub/b.bin"))
+            assertTrue("format=$format missing a.txt, keys=${byName.keys}", byName.containsKey("dir/a.txt"))
+            assertTrue("format=$format missing sub/b.bin, keys=${byName.keys}", byName.containsKey("dir/sub/b.bin"))
             assertEquals("Hello 中文\n", byName.getValue("dir/a.txt").file.readText(Charsets.UTF_8))
             assertTrue(byName.getValue("dir/sub/b.bin").file.readBytes().contentEquals(f2.readBytes()))
         }
