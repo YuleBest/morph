@@ -58,6 +58,45 @@ object IconRenderer {
         }
     }
 
+    suspend fun renderIcns(sourceFile: File, outputFile: File): Unit = withContext(Dispatchers.Default) {
+        val oriented = loadOrientedBitmap(sourceFile)
+            ?: throw IOException("无法解码该图片以生成 ICNS 图标")
+        try {
+            val sizes = com.yule.morph.conversion.IcnsCodec.ICON_SIZES
+            val pngBlobs = encodeSquarePngs(oriented, sizes)
+            outputFile.writeBytes(com.yule.morph.conversion.IcnsCodec.pack(pngBlobs, sizes))
+        } finally {
+            oriented.recycle()
+        }
+    }
+
+    private fun encodeSquarePngs(oriented: Bitmap, sizes: List<Int>): List<ByteArray> {
+        val side = min(oriented.width, oriented.height)
+        val square = Bitmap.createBitmap(
+            oriented,
+            (oriented.width - side) / 2,
+            (oriented.height - side) / 2,
+            side,
+            side
+        )
+        try {
+            return sizes.map { size ->
+                val scaled = Bitmap.createScaledBitmap(square, size, size, true)
+                try {
+                    val baos = ByteArrayOutputStream(size * size)
+                    if (!scaled.compress(Bitmap.CompressFormat.PNG, 100, baos)) {
+                        throw IOException("生成图标内嵌 PNG 失败")
+                    }
+                    baos.toByteArray()
+                } finally {
+                    scaled.recycle()
+                }
+            }
+        } finally {
+            if (square !== oriented) square.recycle()
+        }
+    }
+
     private fun loadOrientedBitmap(file: File): Bitmap? {
         val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             decodeSoftwareBitmap(file)

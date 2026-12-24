@@ -107,10 +107,22 @@ object FileActions {
         }
         return when (task.mode) {
             ConversionMode.GIF_TO_WEBP -> "image/webp"
-            ConversionMode.GIF_TO_FRAMES -> "application/zip"
-            ConversionMode.IMAGES_TO_GIF -> "image/gif"
-            ConversionMode.AUDIO -> "audio/*"
-            ConversionMode.IMAGE -> "image/*"
+            ConversionMode.GIF_TO_FRAMES, ConversionMode.VIDEO_TO_FRAMES -> "application/zip"
+            ConversionMode.IMAGES_TO_GIF, ConversionMode.VIDEO_TO_GIF, ConversionMode.APNG_TO_GIF -> "image/gif"
+            ConversionMode.GIF_TO_APNG, ConversionMode.IMAGES_TO_APNG -> "image/png"
+            ConversionMode.AUDIO -> task.audioParams?.format?.mimeType ?: "audio/*"
+            ConversionMode.IMAGE -> task.imageParams?.format?.mimeType ?: "image/*"
+            ConversionMode.IMAGES_TO_PDF -> "application/pdf"
+            ConversionMode.PDF_TO_IMAGES -> if (task.targetToken == "jpg" || task.pdfParams?.jpgOutput == true) "image/jpeg" else "image/png"
+            ConversionMode.SUBTITLE -> "text/plain"
+            ConversionMode.XLSX_TO_CSV -> "text/csv"
+            ConversionMode.CSV_TO_XLSX -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ConversionMode.DOCX_TO_TEXT -> "text/plain"
+            ConversionMode.VECTOR -> when (task.targetToken) {
+                "png" -> "image/png"
+                "pdf" -> "application/pdf"
+                else -> "image/svg+xml"
+            }
         }
     }
 

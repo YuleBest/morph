@@ -185,6 +185,18 @@ private fun TaskCard(
         com.yule.morph.job.ConversionMode.GIF_TO_WEBP -> "动态 WebP"
         com.yule.morph.job.ConversionMode.GIF_TO_FRAMES -> "PNG/ZIP 序列"
         com.yule.morph.job.ConversionMode.IMAGES_TO_GIF -> "GIF 动图"
+        com.yule.morph.job.ConversionMode.VIDEO_TO_GIF -> "GIF 动图"
+        com.yule.morph.job.ConversionMode.VIDEO_TO_FRAMES -> "抽帧 ZIP"
+        com.yule.morph.job.ConversionMode.GIF_TO_APNG -> "APNG 动图"
+        com.yule.morph.job.ConversionMode.APNG_TO_GIF -> "GIF 动图"
+        com.yule.morph.job.ConversionMode.IMAGES_TO_APNG -> "APNG 动图"
+        com.yule.morph.job.ConversionMode.IMAGES_TO_PDF -> "PDF 文档"
+        com.yule.morph.job.ConversionMode.PDF_TO_IMAGES -> if (task.targetToken == "jpg") "JPG 图片" else "PNG 图片"
+        com.yule.morph.job.ConversionMode.SUBTITLE -> (task.targetToken ?: "srt").uppercase()
+        com.yule.morph.job.ConversionMode.XLSX_TO_CSV -> "CSV 表格"
+        com.yule.morph.job.ConversionMode.CSV_TO_XLSX -> "XLSX 表格"
+        com.yule.morph.job.ConversionMode.DOCX_TO_TEXT -> if (task.targetToken == "md") "Markdown" else "TXT 文本"
+        com.yule.morph.job.ConversionMode.VECTOR -> (task.targetToken ?: "png").uppercase()
     }
 
     Card(

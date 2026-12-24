@@ -32,6 +32,18 @@ object ConversionExecutor {
                 ConversionMode.GIF_TO_WEBP -> runGifToWebp(context, task, workDir, customTreeUri, onProgress)
                 ConversionMode.GIF_TO_FRAMES -> runGifToFrames(context, task, workDir, customTreeUri, onProgress)
                 ConversionMode.IMAGES_TO_GIF -> runImagesToGif(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.VIDEO_TO_GIF -> ExtendedExecutors.runVideoToGif(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.VIDEO_TO_FRAMES -> ExtendedExecutors.runVideoToFrames(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.GIF_TO_APNG -> ExtendedExecutors.runGifToApng(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.APNG_TO_GIF -> ExtendedExecutors.runApngToGif(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.IMAGES_TO_APNG -> ExtendedExecutors.runImagesToApng(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.IMAGES_TO_PDF -> ExtendedExecutors.runImagesToPdf(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.PDF_TO_IMAGES -> ExtendedExecutors.runPdfToImages(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.SUBTITLE -> ExtendedExecutors.runSubtitle(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.XLSX_TO_CSV -> ExtendedExecutors.runXlsxToCsv(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.CSV_TO_XLSX -> ExtendedExecutors.runCsvToXlsx(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.DOCX_TO_TEXT -> ExtendedExecutors.runDocxToText(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.VECTOR -> ExtendedExecutors.runVector(context, task, workDir, customTreeUri, onProgress)
             }
         } finally {
             JobWorkspace.deleteRecursively(workDir)
@@ -81,9 +93,13 @@ object ConversionExecutor {
         val params = task.imageParams ?: ImageParams()
         val outFile = File(workDir, "output.${params.format.extension}")
 
-        if (params.format == ImageOutputFormat.ICO) {
+        if (params.format == ImageOutputFormat.ICO || params.format == ImageOutputFormat.ICNS) {
             onProgress(null)
-            IconRenderer.renderIco(decodable, outFile)
+            if (params.format == ImageOutputFormat.ICNS) {
+                IconRenderer.renderIcns(decodable, outFile)
+            } else {
+                IconRenderer.renderIco(decodable, outFile)
+            }
             return OutputCommitter.commit(
                 context = context,
                 sourceFile = outFile,
@@ -97,7 +113,6 @@ object ConversionExecutor {
 
         var targetW: Int? = null
         var targetH: Int? = null
-        var scaleOverride: String? = null
         val maxDim = params.maxDimension?.takeIf { it > 0 }
         if (maxDim != null) {
             val size = MediaProbe.orientedImageSize(decodable)
@@ -109,8 +124,6 @@ object ConversionExecutor {
                 )
                 targetW = w
                 targetH = h
-            } else {
-                scaleOverride = "scale='min($maxDim,iw)':-2"
             }
         }
 
@@ -123,12 +136,12 @@ object ConversionExecutor {
                 params = params,
                 targetWidth = targetW,
                 targetHeight = targetH,
-                scaleOverride = scaleOverride
+                scaleOverride = null
             ),
             durationUs = null,
             onProgress = onProgress
         )
-        val category = if (params.format == ImageOutputFormat.TIFF) OutputCategory.DOWNLOADS else OutputCategory.PICTURES
+        val category = if (params.format.inSystemGallery) OutputCategory.PICTURES else OutputCategory.DOWNLOADS
         return OutputCommitter.commit(
             context = context,
             sourceFile = outFile,

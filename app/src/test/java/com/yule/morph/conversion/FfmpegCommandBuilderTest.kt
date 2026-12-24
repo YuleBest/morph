@@ -94,6 +94,45 @@ class FfmpegCommandBuilderTest {
     }
 
     @Test
+    fun extraImageEncodersMapToVerifiedFfmpegNames() {
+        val cases = mapOf(
+            ImageOutputFormat.TGA to "targa",
+            ImageOutputFormat.PCX to "pcx",
+            ImageOutputFormat.QOI to "qoi",
+            ImageOutputFormat.SGI to "sgi"
+        )
+        for ((format, codec) in cases) {
+            val cmd = FfmpegCommandBuilder.buildStaticImage(bin, "in.png", "out.${format.extension}", ImageParams(format = format))
+            assertTrue(cmd.windowed(2).any { it[0] == "-c:v" && it[1] == codec })
+        }
+    }
+
+    @Test
+    fun videoToGifAndFramesBuildersUseSafeFilters() {
+        val gif = FfmpegCommandBuilder.buildVideoToGif(
+            bin, "in.mp4", "out.gif",
+            com.yule.morph.job.VideoMediaParams(fps = 10, maxDimension = 480)
+        )
+        assertTrue(gif[gif.indexOf("-filter_complex") + 1].contains("fps=10"))
+        assertTrue(gif.windowed(2).any { it[0] == "-f" && it[1] == "gif" })
+
+        val frames = FfmpegCommandBuilder.buildVideoToFrames(
+            bin, "in.mp4", "/tmp/f_%04d.png",
+            com.yule.morph.job.VideoMediaParams(extractFps = "1/2", frameJpeg = false)
+        )
+        assertTrue(frames.contains("fps=1/2"))
+        assertTrue(frames.windowed(2).any { it[0] == "-c:v" && it[1] == "png" })
+    }
+
+    @Test
+    fun apngCommandsUseApngCodecAndPlaysOption() {
+        val apng = FfmpegCommandBuilder.buildGifToApng(bin, "in.gif", "out.png", 720, true)
+        assertTrue(apng.windowed(2).any { it[0] == "-c:v" && it[1] == "apng" })
+        assertTrue(apng.windowed(2).any { it[0] == "-plays" && it[1] == "0" })
+        assertTrue(apng.windowed(2).any { it[0] == "-f" && it[1] == "apng" })
+    }
+
+    @Test
     fun gifToWebpUsesAnimatedEncoderAndWebpContainer() {
         val cmd = FfmpegCommandBuilder.buildGifToWebp(bin, "in.gif", "out.webp", ImageParams(quality = 80))
         assertTrue(cmd.windowed(2).any { it[0] == "-c:v" && it[1] == "libwebp_anim" })

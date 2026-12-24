@@ -11,7 +11,19 @@ enum class ConversionMode(val label: String, val multiInput: Boolean = false) {
     IMAGE("图片转换"),
     GIF_TO_WEBP("GIF → 动态 WebP"),
     GIF_TO_FRAMES("GIF → 逐帧图片（ZIP）"),
-    IMAGES_TO_GIF("图片序列 → GIF 动图", multiInput = true)
+    IMAGES_TO_GIF("图片序列 → GIF 动图", multiInput = true),
+    VIDEO_TO_GIF("视频转 GIF"),
+    VIDEO_TO_FRAMES("视频抽帧图片"),
+    GIF_TO_APNG("GIF → APNG 动图"),
+    APNG_TO_GIF("APNG → GIF 动图"),
+    IMAGES_TO_APNG("图片序列 → APNG", multiInput = true),
+    IMAGES_TO_PDF("图片合成 PDF", multiInput = true),
+    PDF_TO_IMAGES("PDF 转图片"),
+    SUBTITLE("字幕与歌词转换"),
+    XLSX_TO_CSV("XLSX 转 CSV"),
+    CSV_TO_XLSX("CSV 转 XLSX"),
+    DOCX_TO_TEXT("Word 提取文字"),
+    VECTOR("SVG 矢量转换")
 }
 
 enum class JobStatus {
@@ -50,6 +62,37 @@ data class GifParams(
 )
 
 @Serializable
+data class VideoMediaParams(
+    val fps: Int = 10,
+    val maxDimension: Int? = 480,
+    val loopForever: Boolean = true,
+    val extractFps: String = "1",
+    val frameJpeg: Boolean = false,
+    val frameQuality: Int = 90
+)
+
+@Serializable
+data class PdfParams(
+    val pageRange: String = "",
+    val renderWidthPx: Int = 1440,
+    val jpgOutput: Boolean = false,
+    val saveAsZip: Boolean = true,
+    val a4Page: Boolean = true,
+    val marginPreset: Int = 1
+)
+
+@Serializable
+data class SubtitleParams(
+    val stripTags: Boolean = true
+)
+
+@Serializable
+data class VectorParams(
+    val widthPx: Int = 1024,
+    val a4Page: Boolean = false
+)
+
+@Serializable
 data class InputFileInfo(
     val uri: String,
     val displayName: String,
@@ -76,6 +119,12 @@ data class ConversionTask(
     val audioParams: AudioParams? = null,
     val imageParams: ImageParams? = null,
     val gifParams: GifParams? = null,
+    val videoParams: VideoMediaParams? = null,
+    val pdfParams: PdfParams? = null,
+    val subtitleParams: SubtitleParams? = null,
+    val vectorParams: VectorParams? = null,
+    val targetToken: String? = null,
+    val forcedSourceFormat: String? = null,
     val status: JobStatus = JobStatus.QUEUED,
     val progress: Float = 0f,
     val indeterminate: Boolean = false,

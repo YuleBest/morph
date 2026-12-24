@@ -57,18 +57,32 @@ object JobWorkspace {
         return target
     }
 
-    /** Converts HEIC/HEIF staged input into PNG via Android's decoder so FFmpeg can read it. */
+    /** Prepares special container inputs (ICNS, HEIC, AVIF) into ordinary PNG so FFmpeg can decode them. */
     fun ensureDecodableForFfmpeg(staged: File, workDir: File): File {
         val ext = fileExtensionOf(staged.name)
+        if (ext == "icns") {
+            val data = staged.readBytes()
+            val png = com.yule.morph.conversion.IcnsCodec.extractLargestPng(data)
+                ?: throw IOException("该 ICNS 文件未包含标准 PNG 图标数据")
+            val out = File(workDir, staged.nameWithoutExtension + "_from_icns.png")
+            out.writeBytes(png)
+            return out
+        }
+        if (ext == "avif") {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                throw IllegalArgumentException("AVIF 图片解码需要 Android 12（API 31）及以上系统")
+            }
+            return decodeToPng(staged, workDir)
+        }
         if (ext != "heic" && ext != "heif") return staged
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IllegalArgumentException("HEIC 图片需要 Android 10（API 29）及以上系统才能本地解码")
         }
-        return decodeHeicToPng(staged, workDir)
+        return decodeToPng(staged, workDir)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun decodeHeicToPng(sourceFile: File, workDir: File): File {
+    private fun decodeToPng(sourceFile: File, workDir: File): File {
         val source = ImageDecoder.createSource(sourceFile)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
             decoder.isMutableRequired = true

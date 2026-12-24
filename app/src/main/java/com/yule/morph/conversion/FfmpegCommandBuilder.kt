@@ -90,9 +90,135 @@ object FfmpegCommandBuilder {
                 "-c:v", "tiff",
                 "-compression_algo", "lzw"
             )
-            ImageOutputFormat.ICO -> error("Unreachable")
+            ImageOutputFormat.TGA -> args += listOf("-c:v", "targa")
+            ImageOutputFormat.PCX -> args += listOf("-c:v", "pcx")
+            ImageOutputFormat.QOI -> args += listOf("-c:v", "qoi")
+            ImageOutputFormat.SGI -> args += listOf("-c:v", "sgi")
+            ImageOutputFormat.ICO, ImageOutputFormat.ICNS -> error("Icon formats use dedicated multi-size renderer")
         }
         args += outputPath
+        return args
+    }
+
+    fun buildVideoToGif(
+        binaryPath: String,
+        inputPath: String,
+        outputPath: String,
+        params: com.yule.morph.job.VideoMediaParams
+    ): List<String> {
+        val fps = params.fps.coerceIn(1, 50)
+        val scalePart = if ((params.maxDimension ?: 0) > 0) {
+            "scale='min(${params.maxDimension},iw)':-2,"
+        } else {
+            ""
+        }
+        val filterComplex =
+            "[0:v]${scalePart}fps=$fps,split[s0][s1];" +
+                "[s0]palettegen=max_colors=256:stats_mode=full[p];" +
+                "[s1][p]paletteuse[v]"
+        val args = prefix(binaryPath)
+        args += listOf(
+            "-i", inputPath,
+            "-filter_complex", filterComplex,
+            "-map", "[v]",
+            "-loop", if (params.loopForever) "0" else "-1",
+            "-f", "gif",
+            outputPath
+        )
+        return args
+    }
+
+    fun buildVideoToFrames(
+        binaryPath: String,
+        inputPath: String,
+        framePatternPath: String,
+        params: com.yule.morph.job.VideoMediaParams
+    ): List<String> {
+        val safeRate = params.extractFps.filter { it.isDigit() || it == '.' || it == '/' }.ifBlank { "1" }
+        val fpsFilter = if (safeRate == "1") "fps=1" else "fps=$safeRate"
+        val args = prefix(binaryPath)
+        args += listOf("-i", inputPath)
+        if (params.frameJpeg) {
+            args += listOf(
+                "-vf", "$fpsFilter,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-c:v", "mjpeg",
+                "-q:v", ImageMath.jpegQualityToQscale(params.frameQuality).toString(),
+                "-pix_fmt", "yuv420p"
+            )
+        } else {
+            args += listOf("-vf", fpsFilter, "-c:v", "png", "-compression_level", "6")
+        }
+        args += listOf("-fps_mode", "passthrough", framePatternPath)
+        return args
+    }
+
+    fun buildGifToApng(
+        binaryPath: String,
+        inputPath: String,
+        outputPath: String,
+        maxDimension: Int?,
+        loopForever: Boolean = true
+    ): List<String> {
+        val args = prefix(binaryPath)
+        args += listOf("-i", inputPath, "-map", "0:v:0")
+        if ((maxDimension ?: 0) > 0) {
+            args += listOf("-vf", "scale='min(${maxDimension},iw)':-2")
+        }
+        args += listOf(
+            "-c:v", "apng",
+            "-plays", if (loopForever) "0" else "1",
+            "-f", "apng",
+            outputPath
+        )
+        return args
+    }
+
+    fun buildImagesToApng(
+        binaryPath: String,
+        concatFilePath: String,
+        outputPath: String,
+        params: GifParams,
+        targetWidth: Int? = null,
+        targetHeight: Int? = null
+    ): List<String> {
+        val fps = params.fps.coerceIn(1, 50)
+        val filters = mutableListOf<String>()
+        if (targetWidth != null && targetHeight != null) {
+            filters.add("scale=${targetWidth}:${targetHeight}:flags=lanczos")
+        }
+        filters.add("fps=$fps")
+        val args = prefix(binaryPath)
+        args += listOf("-f", "concat", "-safe", "0", "-i", concatFilePath, "-vf", filters.joinToString(","))
+        args += listOf(
+            "-c:v", "apng",
+            "-plays", if (params.loopForever) "0" else "1",
+            "-f", "apng",
+            outputPath
+        )
+        return args
+    }
+
+    fun buildApngToGif(
+        binaryPath: String,
+        inputPath: String,
+        outputPath: String,
+        maxDimension: Int?,
+        loopForever: Boolean = true
+    ): List<String> {
+        val scalePart = if ((maxDimension ?: 0) > 0) "scale='min(${maxDimension},iw)':-2," else ""
+        val filterComplex =
+            "[0:v]${scalePart}split[s0][s1];" +
+                "[s0]palettegen=max_colors=256:stats_mode=full[p];" +
+                "[s1][p]paletteuse[v]"
+        val args = prefix(binaryPath)
+        args += listOf(
+            "-i", inputPath,
+            "-filter_complex", filterComplex,
+            "-map", "[v]",
+            "-loop", if (loopForever) "0" else "-1",
+            "-f", "gif",
+            outputPath
+        )
         return args
     }
 

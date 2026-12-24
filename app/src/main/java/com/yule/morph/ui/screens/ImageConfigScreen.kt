@@ -102,6 +102,7 @@ fun ImageConfigScreen(
         ConversionMode.GIF_TO_FRAMES -> "GIF → 逐帧图片"
         ConversionMode.IMAGES_TO_GIF -> "图片序列 → GIF"
         ConversionMode.AUDIO -> "图片转换"
+        else -> "图片转换"
     }
 
     val sizeLabel: (Int?) -> String = { dim ->
@@ -329,6 +330,7 @@ fun ImageConfigScreen(
                         )
                     }
                     ConversionMode.AUDIO -> Unit
+                    else -> Unit
                 }
             }
         }
@@ -350,6 +352,7 @@ fun ImageConfigScreen(
                     ConversionMode.GIF_TO_WEBP -> "动态 WebP 保存到相册 Pictures/Morph，支持现代浏览器与聊天工具播放。"
                     ConversionMode.GIF_TO_FRAMES -> "提取全部帧后打包为 ZIP，保存到 Download/Morph。"
                     ConversionMode.AUDIO -> ""
+                    else -> ""
                 }
                 Text(
                     text = summaryText,
