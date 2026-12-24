@@ -193,7 +193,7 @@ class BatchThreeCodecsTest {
 
     @Test
     fun audioToolCommandsAndTimeParsingAreWellFormed() {
-        assertEquals("atempo=1.500", FfmpegCommandBuilder.atempoChain(1.5f))
+        assertEquals("atempo=1.5", FfmpegCommandBuilder.atempoChain(1.5f))
         assertEquals("atempo=0.5,atempo=0.5", FfmpegCommandBuilder.atempoChain(0.25f))
         val chain3 = FfmpegCommandBuilder.atempoChain(3.0f)
         assertTrue(chain3.startsWith("atempo=2.0,"))

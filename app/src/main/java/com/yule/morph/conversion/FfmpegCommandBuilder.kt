@@ -351,7 +351,8 @@ object FfmpegCommandBuilder {
             parts += "atempo=0.5"
             remaining /= 0.5f
         }
-        parts += String.format(java.util.Locale.US, "atempo=%.3f", remaining)
+        val formatted = String.format(java.util.Locale.US, "%.3f", remaining).trimEnd('0').trimEnd('.')
+        parts += "atempo=$formatted"
         return parts.joinToString(",")
     }
 

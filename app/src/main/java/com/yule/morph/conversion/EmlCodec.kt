@@ -180,9 +180,10 @@ object EmlCodec {
         val headers = parseHeaders(headerBlock)
         val (mime, params) = parseContentType(headers["content-type"])
         val disposition = headers["content-disposition"].orEmpty().lowercase()
-        val filenameParam = params["filename"] ?: params["name"] ?: headers["content-disposition"]
+        val dispositionFilename = headers["content-disposition"]
             ?.let { Regex("filename\\s*=\\s*(?:\"([^\"]*)\"|([^;\\s]+))", RegexOption.IGNORE_CASE).find(it) }
             ?.let { it.groupValues[1].ifBlank { it.groupValues[2] } }
+        val filenameParam = dispositionFilename ?: params["filename"] ?: params["name"]
         val filename = filenameParam?.let { decodeRfc2231Or2047(it) }?.takeIf { it.isNotBlank() }
         val contentId = headers["content-id"]?.trim()?.removePrefix("<")?.removeSuffix(">")
 
