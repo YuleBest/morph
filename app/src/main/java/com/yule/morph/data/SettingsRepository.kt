@@ -37,7 +37,7 @@ object SettingsRepository {
     private val _backgroundBlurEnabled = MutableStateFlow(true)
     val backgroundBlurEnabled: StateFlow<Boolean> = _backgroundBlurEnabled.asStateFlow()
 
-    private val _ambientBackgroundEnabled = MutableStateFlow(true)
+    private val _ambientBackgroundEnabled = MutableStateFlow(false)
     val ambientBackgroundEnabled: StateFlow<Boolean> = _ambientBackgroundEnabled.asStateFlow()
 
     private val _squircleEnabled = MutableStateFlow(true)
@@ -56,7 +56,7 @@ object SettingsRepository {
         _paletteStyle.value = enumPref(KEY_PALETTE, ThemePaletteStyle.TonalSpot)
         _colorSpec.value = enumPref(KEY_COLOR_SPEC, ThemeColorSpec.Spec2021)
         _backgroundBlurEnabled.value = prefs.getBoolean(KEY_BLUR, true)
-        _ambientBackgroundEnabled.value = prefs.getBoolean(KEY_AMBIENT, true)
+        _ambientBackgroundEnabled.value = prefs.getBoolean(KEY_AMBIENT, false)
         _squircleEnabled.value = prefs.getBoolean(KEY_SQUIRCLE, true)
         _taskConcurrency.value = prefs.getInt(KEY_CONCURRENCY, 2).coerceIn(1, 4)
         _outputTreeUri.value = prefs.getString(KEY_OUTPUT_TREE_URI, null)
