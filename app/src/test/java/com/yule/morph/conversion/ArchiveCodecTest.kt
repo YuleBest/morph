@@ -27,6 +27,7 @@ class ArchiveCodecTest {
                 ArchivePackFormat.SEVEN_Z -> ArchiveCodec.packSevenZ(pairs, out)
                 ArchivePackFormat.TAR -> ArchiveCodec.packTar(pairs, out, gzip = false)
                 ArchivePackFormat.TAR_GZ -> ArchiveCodec.packTar(pairs, out, gzip = true)
+                ArchivePackFormat.TAR_XZ -> ArchiveCodec.packTarXz(pairs, out)
             }
             assertTrue("$format output should exist", out.length() > 0)
             val destDir = temp.newFolder("extract_${format.name}")
