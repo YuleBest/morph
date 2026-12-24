@@ -69,7 +69,7 @@ fun MorphPageScaffold(
                 AmbientBackground(
                     modifier = Modifier.fillMaxSize(),
                     enabled = ambientBackground
-                )
+                ) {}
                 LazyColumn(
                     state = listState,
                     modifier = Modifier

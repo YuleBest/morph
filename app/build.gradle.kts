@@ -82,7 +82,7 @@ android {
 
     sourceSets {
         named("main") {
-            jniLibs.srcDir("build/generated/ffmpegJniLibs")
+            jniLibs.directories.add("build/generated/ffmpegJniLibs")
         }
     }
 
