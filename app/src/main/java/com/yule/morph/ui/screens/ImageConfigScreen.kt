@@ -437,6 +437,7 @@ fun ImageConfigScreen(
                                 }
                             }
                             ConversionMode.AUDIO -> Unit
+                            else -> Unit
                         }
                     },
                     enabled = inputs.isNotEmpty(),

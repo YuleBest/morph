@@ -192,7 +192,7 @@ object ExtendedExecutors {
         return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}（共 ${files.size} 张，首张 ${f.displayPath.substringAfterLast('/')}）")
     }
 
-    fun runSubtitle(
+    suspend fun runSubtitle(
         context: Context, task: ConversionTask, workDir: File, customTreeUri: String?,
         onProgress: suspend (Float?) -> Unit
     ): SavedOutput {
@@ -222,7 +222,7 @@ object ExtendedExecutors {
         )
     }
 
-    fun runXlsxToCsv(
+    suspend fun runXlsxToCsv(
         context: Context, task: ConversionTask, workDir: File, customTreeUri: String?,
         onProgress: suspend (Float?) -> Unit
     ): SavedOutput {
@@ -242,7 +242,7 @@ object ExtendedExecutors {
         }
     }
 
-    fun runCsvToXlsx(
+    suspend fun runCsvToXlsx(
         context: Context, task: ConversionTask, workDir: File, customTreeUri: String?,
         onProgress: suspend (Float?) -> Unit
     ): SavedOutput {
@@ -260,7 +260,7 @@ object ExtendedExecutors {
         )
     }
 
-    fun runDocxToText(
+    suspend fun runDocxToText(
         context: Context, task: ConversionTask, workDir: File, customTreeUri: String?,
         onProgress: suspend (Float?) -> Unit
     ): SavedOutput {
