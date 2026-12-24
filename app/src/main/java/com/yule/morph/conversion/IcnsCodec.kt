@@ -49,7 +49,7 @@ object IcnsCodec {
             if (entryLength < 8 || offset + entryLength > limit) break
             val payloadOffset = offset + 8
             val payloadSize = entryLength - 8
-            if (payloadSize > 24 && isPngSignature(data, payloadOffset)) {
+            if (payloadSize >= 8 && isPngSignature(data, payloadOffset)) {
                 if (best == null || payloadSize > best!!.size) {
                     best = data.copyOfRange(payloadOffset, payloadOffset + payloadSize)
                 }

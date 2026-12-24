@@ -56,8 +56,8 @@ class SubtitleAndOfficeTest {
         val cues = SubtitleCodec.parse(lrc, SubtitleFormat.LRC)
         assertEquals(3, cues.size)
         assertEquals(1000L, cues[0].startMs)
-        assertEquals(5000L, cues[1].startMs)
-        assertEquals(2500L, cues[2].startMs)
+        assertEquals(2500L, cues[1].startMs)
+        assertEquals(5000L, cues[2].startMs)
         val out = SubtitleCodec.serialize(cues, SubtitleFormat.LRC)
         assertTrue(out.contains("[00:01.00]副歌第一句"))
     }
