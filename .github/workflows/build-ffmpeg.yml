@@ -1,0 +1,86 @@
+name: "Build: FFmpeg Prebuilt"
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "发布编译产物的 GitHub Release tag（非 v*，不会触发 App 发版）"
+        required: true
+        default: "ffmpeg-8.0.4-r1"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ffmpeg-prebuilt
+  cancel-in-progress: false
+
+jobs:
+  build-ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential make pkg-config autoconf automake libtool xz-utils python3 curl
+
+      - name: Locate Android NDK
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK/toolchains" ]; then
+            NDK="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+          test -d "$NDK/toolchains" || { echo "No Android NDK found"; exit 1; }
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "Using NDK: $NDK"
+
+      - name: Cache FFmpeg build workspace
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ffmpeg-build/downloads
+            .ffmpeg-build/prefix
+            .ffmpeg-build/build
+          key: ffmpeg-prebuilt-${{ inputs.release_tag }}-${{ hashFiles('scripts/build_ffmpeg.sh') }}
+          restore-keys: |
+            ffmpeg-prebuilt-
+
+      - name: Cross-compile FFmpeg (arm64-v8a)
+        run: |
+          chmod +x scripts/build_ffmpeg.sh
+          bash scripts/build_ffmpeg.sh
+
+      - name: Write build summary
+        run: |
+          DIST=".ffmpeg-build/dist"
+          {
+            echo "## FFmpeg Prebuilt 编译完成"
+            echo ""
+            echo "- 产物: \`morph-ffmpeg-android-arm64-v8a.tar.gz\`"
+            cat "$DIST/BUILD_INFO.txt"
+            echo ""
+            echo '```'
+            cat "$DIST/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish FFmpeg prebuilt release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: "Morph FFmpeg Prebuilt (${{ inputs.release_tag }})"
+          body: |
+            FFmpeg 独立可执行文件预编译包（`arm64-v8a`，未修改上游源码，纯 LGPL-2.1+ 构建，关闭网络与 GPL 组件）。
+            内含 `libffmpeg_exec.so`、`BUILD_INFO.txt` 与许可证文件。SHA256 校验文件见 `SHA256SUMS`。
+            对应源码获取方式与编译脚本均在主仓库内公开。
+          files: |
+            .ffmpeg-build/dist/morph-ffmpeg-android-arm64-v8a.tar.gz
+            .ffmpeg-build/dist/SHA256SUMS
+            .ffmpeg-build/dist/BUILD_INFO.txt
+          overwrite_files: true
+          generate_release_notes: false

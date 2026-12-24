@@ -11,6 +11,7 @@
         android:name=".MorphApplication"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
+        android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
