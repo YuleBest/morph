@@ -46,7 +46,8 @@ class HomeBlockTest {
     fun normalizeDeduplicatesAndIgnoresUnknownIds() {
         val normalized = normalizeHomeBlockOrder(listOf("bogus", "popular", "popular", "quick"))
         assertEquals(listOf(HomeBlock.SEARCH, HomeBlock.POPULAR, HomeBlock.QUICK, HomeBlock.FEATURES), normalized)
-        assertEquals(5, normalized.size)
+        assertEquals(4, normalized.size)
+        assertTrue(HomeBlock.FAVORITES !in normalized)
         assertTrue(normalized.contains(HomeBlock.SEARCH) && normalized.contains(HomeBlock.FEATURES))
     }
 }
