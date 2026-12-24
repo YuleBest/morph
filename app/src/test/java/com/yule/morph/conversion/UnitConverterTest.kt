@@ -140,7 +140,7 @@ class UnitConverterTest {
         assertDecimalEquals("0.5", UnitConverter.convertBig("weight", BigDecimal.ONE, "jin", "kg"))
         assertDecimalEquals("2", UnitConverter.convertBig("weight", BigDecimal.ONE, "kg", "jin"))
         assertDecimalEquals("0.05", UnitConverter.convertBig("weight", BigDecimal.ONE, "liang", "kg"))
-        assertDecimalEquals("10", UnitConverter.convertBig("weight", BigDecimal.ONE, "liang", "jin"))
+        assertDecimalEquals("0.1", UnitConverter.convertBig("weight", BigDecimal.ONE, "liang", "jin"))
         assertDecimalEquals("0.45359237", UnitConverter.convertBig("weight", BigDecimal.ONE, "lb", "kg"))
         assertDecimalEquals("16", UnitConverter.convertBig("weight", BigDecimal.ONE, "lb", "oz"))
         assertDecimalEquals("0.2", UnitConverter.convertBig("weight", BigDecimal.ONE, "ct", "g"))
@@ -172,7 +172,7 @@ class UnitConverterTest {
         assertDecimalEquals("1000", UnitConverter.convertBig("volume", BigDecimal.ONE, "m3", "l"))
         assertDecimalEquals("1000", UnitConverter.convertBig("volume", BigDecimal.ONE, "l", "ml"))
         assertDecimalEquals("3", UnitConverter.convertBig("volume", BigDecimal.ONE, "tbsp", "tsp"))
-        assertDecimalEquals("16", UnitConverter.convertBig("volume", BigDecimal.ONE, "galus", "floz"))
+        assertDecimalEquals("128", UnitConverter.convertBig("volume", BigDecimal.ONE, "galus", "floz"))
         assertDecimalEquals(
             "16.387064",
             UnitConverter.convertBig("volume", BigDecimal.ONE, "in3", "ml"),

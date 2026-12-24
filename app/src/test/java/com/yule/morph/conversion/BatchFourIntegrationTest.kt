@@ -46,7 +46,7 @@ class BatchFourIntegrationTest {
         val cmd = FfmpegCommandBuilder.buildAudioFilterGraph(
             "/bin/ff", "in.wav", "out.mp3", AudioOutputFormat.MP3, filterGraph = "loudnorm=I=-16:TP=-1.5:LRA=11"
         )
-        assertTrue(cmd.contains("-af") && cmd.contains("loudnorm=I=-16"))
+        assertTrue(cmd.contains("-af") && cmd.any { it.contains("loudnorm=I=-16") })
         assertEquals("libmp3lame", cmd[cmd.indexOf("-c:a") + 1])
     }
 

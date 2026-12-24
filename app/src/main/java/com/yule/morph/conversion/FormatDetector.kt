@@ -385,6 +385,7 @@ object FormatDetector {
                 containsSvgTag(lower) -> return SourceFormat.SVG
                 lower.startsWith("<!doctype html") || lower.startsWith("<html") || (lower.startsWith("<?xml") && "<html" in lower) ->
                     return SourceFormat.HTML
+                (ext == "ini" || (Regex("""(?m)^\[[A-Za-z0-9_.\- ]+\]\s*$""").containsMatchIn(trimmed) && Regex("""(?m)^[A-Za-z_][A-Za-z0-9_.\-]*\s*=""").containsMatchIn(trimmed))) -> return SourceFormat.INI
                 trimmed.startsWith("{") || trimmed.startsWith("[") -> {
                     val parsedJson = runCatching { Json.parseToJsonElement(trimmed) }.getOrNull()
                     if (parsedJson is kotlinx.serialization.json.JsonObject) {
@@ -399,7 +400,6 @@ object FormatDetector {
                     if (isJson) return SourceFormat.JSON
                 }
                 lower.startsWith("%yaml") -> return SourceFormat.YAML
-                (ext == "ini" || (Regex("""(?m)^\[[A-Za-z0-9_.\- ]+\]\s*$""").containsMatchIn(trimmed) && Regex("""(?m)^[A-Za-z_][A-Za-z0-9_.\-]*\s*=""").containsMatchIn(trimmed))) -> return SourceFormat.INI
                 (ext == "properties" || (ext != "csv" && countKeyEqualsLines(trimmed) >= 3 && !looksDelimited(trimmed, ','))) -> return SourceFormat.PROPERTIES
                 ext == "tsv" && looksDelimited(trimmed, '\t') -> return SourceFormat.TSV
                 looksDelimited(trimmed, ',') || looksDelimited(trimmed, ';') -> {
