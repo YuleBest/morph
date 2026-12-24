@@ -67,7 +67,7 @@ internal fun HomeMiuix(
                                 isFavorite = true,
                                 onToggleFavorite = { actions.onToggleFavorite(entry.title) },
                                 rowBackground = MiuixTheme.colorScheme.surfaceContainer,
-                                cornerRadius = 0.dp
+                                shape = androidx.compose.ui.graphics.RectangleShape
                             ) {
                                 ArrowPreference(
                                     title = entry.title,
@@ -212,7 +212,7 @@ private fun LazyListScope.miuixHomeToolGroup(
                     isFavorite = entry.title in favorites,
                     onToggleFavorite = { onToggleFavorite(entry.title) },
                     rowBackground = MiuixTheme.colorScheme.surfaceContainer,
-                    cornerRadius = 0.dp
+                    shape = androidx.compose.ui.graphics.RectangleShape
                 ) {
                     ArrowPreference(
                         title = entry.title,

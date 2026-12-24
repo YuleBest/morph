@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.ui.graphics.Color
 import com.yule.morph.ui.components.FavoriteSwipeBox
 import com.yule.morph.ui.components.M3SectionHeader
+import com.yule.morph.ui.components.m3SegmentedShapes
 import com.yule.morph.ui.components.M3SegmentedItem
 import com.yule.morph.ui.components.MaterialPageScaffold
 
@@ -86,7 +87,7 @@ internal fun HomeMaterial(
                                 isFavorite = true,
                                 onToggleFavorite = { actions.onToggleFavorite(entry.title) },
                                 rowBackground = MaterialTheme.colorScheme.surfaceBright,
-                                cornerRadius = 16.dp
+                                shape = m3SegmentedShapes(index, state.favoriteEntries.size).shape
                             ) {
                                 M3SegmentedItem(
                                     index = index,
@@ -294,7 +295,7 @@ private fun LazyListScope.m3HomeToolGroup(
                     isFavorite = entry.title in favorites,
                     onToggleFavorite = { onToggleFavorite(entry.title) },
                     rowBackground = MaterialTheme.colorScheme.surfaceBright,
-                    cornerRadius = 16.dp
+                    shape = m3SegmentedShapes(index, group.items.size).shape
                 ) {
                     M3SegmentedItem(
                         index = index,
