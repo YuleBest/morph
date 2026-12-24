@@ -128,6 +128,33 @@ internal fun SettingsMiuix(
             }
         }
 
+        item(key = "notify_title") { SmallTitle(text = "通知") }
+        item(key = "notify_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                SwitchPreference(
+                    title = "实时更新通知",
+                    summary = when {
+                        !state.liveUpdateSupported -> "需 Android 16 及以上"
+                        state.canPostPromoted -> "胶囊、锁屏与进度卡实时更新"
+                        else -> "未获系统实时更新授权"
+                    },
+                    checked = state.liveUpdateEnabled && state.liveUpdateSupported,
+                    onCheckedChange = actions.onLiveUpdateChange,
+                    enabled = state.liveUpdateSupported
+                )
+                if (state.liveUpdateSupported) {
+                    ArrowPreference(
+                        title = "实时更新系统权限",
+                        summary = if (state.canPostPromoted) "已允许" else "点击前往系统开启",
+                        onClick = actions.onOpenLiveUpdateSettings
+                    )
+                }
+            }
+        }
+
         item(key = "conv_title") { SmallTitle(text = "转换") }
         item(key = "conv") {
             Card(

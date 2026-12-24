@@ -1,6 +1,10 @@
 package com.yule.morph.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.provider.Settings as AndroidSettings
+import androidx.core.app.NotificationManagerCompat
+import android.os.Build
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -8,10 +12,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.yule.morph.BuildConfig
 import com.yule.morph.data.SettingsRepository
 import com.yule.morph.ui.LocalUiMode
@@ -33,7 +42,10 @@ internal data class SettingsUiState(
     val squircleEnabled: Boolean,
     val taskConcurrency: Int,
     val outputTreeUri: String?,
-    val shaderSupported: Boolean
+    val shaderSupported: Boolean,
+    val liveUpdateEnabled: Boolean,
+    val liveUpdateSupported: Boolean,
+    val canPostPromoted: Boolean
 ) {
     val monetEnabledForCurrentMode: Boolean
         get() = if (uiMode == UiMode.Material) materialMonetEnabled else miuixMonetEnabled
@@ -54,6 +66,8 @@ internal class SettingsActions(
     val onPickPaletteStyle: () -> Unit,
     val onBlurChange: (Boolean) -> Unit,
     val onSquircleChange: (Boolean) -> Unit,
+    val onLiveUpdateChange: (Boolean) -> Unit,
+    val onOpenLiveUpdateSettings: () -> Unit,
     val onPickConcurrency: () -> Unit,
     val onPickOutputDir: () -> Unit,
     val onResetOutputDir: () -> Unit
@@ -94,8 +108,22 @@ fun SettingsScreen() {
     val squircleEnabled by SettingsRepository.squircleEnabled.collectAsState()
     val taskConcurrency by SettingsRepository.taskConcurrency.collectAsState()
     val outputTreeUri by SettingsRepository.outputTreeUri.collectAsState()
+    val liveUpdateEnabled by SettingsRepository.liveUpdateEnabled.collectAsState()
     val uiMode = LocalUiMode.current
     val shaderSupported = isRuntimeShaderSupported()
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val owner = context as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+    val liveUpdateSupported = Build.VERSION.SDK_INT >= 36
+    val canPostPromoted = remember(resumeTick, liveUpdateSupported) {
+        liveUpdateSupported && NotificationManagerCompat.from(context).canPostPromotedNotifications()
+    }
 
     var pickerRequest by remember { mutableStateOf<OptionPickerRequest?>(null) }
 
@@ -120,10 +148,13 @@ fun SettingsScreen() {
         squircleEnabled = squircleEnabled,
         taskConcurrency = taskConcurrency,
         outputTreeUri = outputTreeUri,
-        shaderSupported = shaderSupported
+        shaderSupported = shaderSupported,
+        liveUpdateEnabled = liveUpdateEnabled,
+        liveUpdateSupported = liveUpdateSupported,
+        canPostPromoted = canPostPromoted
     )
 
-    val actions = remember(context, uiMode, taskConcurrency, paletteStyle) {
+    val actions = remember(context, uiMode, taskConcurrency, paletteStyle, canPostPromoted) {
         SettingsActions(
             onUiModeChange = { SettingsRepository.setUiMode(it) },
             onDarkModeChange = { SettingsRepository.setDarkModeOverride(it) },
@@ -154,6 +185,23 @@ fun SettingsScreen() {
             },
             onBlurChange = { SettingsRepository.setBackgroundBlurEnabled(it) },
             onSquircleChange = { SettingsRepository.setSquircleEnabled(it) },
+            onLiveUpdateChange = { SettingsRepository.setLiveUpdateEnabled(it) },
+            onOpenLiveUpdateSettings = {
+                if (Build.VERSION.SDK_INT >= 36) {
+                    val promotedIntent = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                        .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                    try {
+                        context.startActivity(promotedIntent)
+                    } catch (e: ActivityNotFoundException) {
+                        val fallback = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+                        runCatching { context.startActivity(fallback) }
+                            .onFailure { Toast.makeText(context, "未找到系统通知设置页", Toast.LENGTH_SHORT).show() }
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "无法打开设置页：${e.message ?: ""}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
             onPickConcurrency = {
                 pickerRequest = OptionPickerRequest(
                     title = "最大并发任务数",

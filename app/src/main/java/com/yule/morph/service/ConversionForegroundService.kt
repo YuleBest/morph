@@ -11,10 +11,12 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.yule.morph.MainActivity
 import com.yule.morph.R
+import com.yule.morph.data.SettingsRepository
+import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -36,9 +39,8 @@ class ConversionForegroundService : Service() {
         createChannel()
         startForegroundCompat(buildNotification(emptyList()))
         collectJob = serviceScope.launch {
-            TaskQueueRepository.tasks.collect { snapshot ->
-                handleSnapshot(snapshot)
-            }
+            combine(TaskQueueRepository.tasks, SettingsRepository.liveUpdateEnabled) { list, _ -> list }
+                .collect { snapshot -> handleSnapshot(snapshot) }
         }
     }
 
@@ -49,19 +51,27 @@ class ConversionForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun handleSnapshot(snapshot: List<com.yule.morph.job.ConversionTask>) {
+    private fun liveStyleEnabled(): Boolean =
+        SettingsRepository.liveUpdateEnabled.value && Build.VERSION.SDK_INT >= LIVE_UPDATES_MIN_SDK
+
+    private fun handleSnapshot(snapshot: List<ConversionTask>) {
         val active = snapshot.filter { it.isActive }
         if (active.isEmpty()) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
 
+        val live = liveStyleEnabled()
         val running = active.count { it.status == JobStatus.RUNNING }
         val queued = active.count { it.status == JobStatus.QUEUED }
         val singleRunning = active.singleOrNull()?.takeIf { it.status == JobStatus.RUNNING }
+        val overallPct = overallPercent(active)
         val signature = buildString {
-            append(running).append(':').append(queued)
+            append(live).append(':').append(running).append(':').append(queued)
+            if (live) {
+                append(':').append(overallPct)
+            }
             if (singleRunning != null) {
                 append(':').append(singleRunning.id)
                 append(':').append(singleRunning.indeterminate)
@@ -69,14 +79,23 @@ class ConversionForegroundService : Service() {
             }
         }
         val now = System.currentTimeMillis()
-        if (signature != lastSignature || now - lastNotifyMs >= 600L) {
+        val minInterval = if (live) 850L else 600L
+        if (signature != lastSignature || now - lastNotifyMs >= minInterval) {
             lastSignature = signature
             lastNotifyMs = now
             runCatching { startForegroundCompat(buildNotification(active)) }
         }
     }
 
-    private fun buildNotification(active: List<com.yule.morph.job.ConversionTask>): Notification {
+    private fun overallPercent(active: List<ConversionTask>): Int {
+        if (active.isEmpty()) return 0
+        val sum = active.sumOf { task ->
+            (if (task.status == JobStatus.RUNNING && !task.indeterminate) task.progress else 0f).toDouble()
+        }
+        return (sum / active.size * 100.0).roundToInt().coerceIn(0, 100)
+    }
+
+    private fun buildNotification(active: List<ConversionTask>): Notification {
         val contentIntent = PendingIntent.getActivity(
             this,
             0,
@@ -92,23 +111,76 @@ class ConversionForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val useLive = liveStyleEnabled() && active.isNotEmpty()
+        val channelId = if (liveStyleEnabled()) LIVE_CHANNEL_ID else CHANNEL_ID
+        val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val accentColor = if (isDark) 0xFF80B7FF.toInt() else 0xFF3482FF.toInt()
+
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_convert)
             .setContentIntent(contentIntent)
+            .setColor(accentColor)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .addAction(0, "全部取消", cancelIntent)
 
         if (active.isEmpty()) {
-            builder.setContentTitle("Morph 转换引擎就绪").setContentText("准备处理转换任务")
-            return builder.build()
+            return builder
+                .setContentTitle("Morph 转换引擎就绪")
+                .setContentText("准备处理转换任务")
+                .build()
         }
 
         val running = active.filter { it.status == JobStatus.RUNNING }
         val queuedCount = active.count { it.status == JobStatus.QUEUED }
-        val single = running.singleOrNull()
-        if (active.size == 1 && single != null) {
+        val single = active.singleOrNull()?.takeIf { it.status == JobStatus.RUNNING }
+
+        if (useLive) {
+            // Live Update (Android 16+): must be ongoing, have contentTitle, non-MIN channel,
+            // no custom view, no colorized=true; requests promotion via EXTRA_REQUEST_PROMOTED_ONGOING.
+            builder.setRequestPromotedOngoing(true)
+
+            val indeterminate = single?.indeterminate == true
+            val pct = if (single != null) {
+                if (indeterminate) 0 else (single.progress * 100).roundToInt().coerceIn(0, 100)
+            } else {
+                overallPercent(active)
+            }
+            val progressStyle = NotificationCompat.ProgressStyle()
+                .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(100).setColor(accentColor)))
+                .setStyledByProgress(true)
+                .setProgressTrackerIcon(IconCompat.createWithResource(this, R.drawable.ic_stat_convert))
+                .setProgressIndeterminate(indeterminate)
+                .setProgress(pct)
+
+            val title: String
+            val text: String
+            val chip: String
+            if (single != null) {
+                title = single.outputBaseName
+                val pctText = if (indeterminate) "正在处理…" else "$pct%"
+                text = "${single.mode.label} · $pctText" +
+                    if (queuedCount > 0) "（另有 $queuedCount 项排队）" else ""
+                chip = if (indeterminate) "转换中" else "$pct%"
+            } else {
+                title = "Morph 正在转换 ${active.size} 项"
+                val sub = running.firstOrNull()?.outputBaseName.orEmpty()
+                text = if (sub.isNotBlank()) "$sub 等 · 总进度 $pct%" else "总进度 $pct%"
+                chip = "${active.size} 项"
+            }
+
+            builder.setStyle(progressStyle)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setShortCriticalText(chip)
+                .addAction(0, if (active.size == 1) "取消任务" else "全部取消", cancelIntent)
+            return builder.build()
+        }
+
+        builder.addAction(0, "全部取消", cancelIntent)
+        if (single != null) {
             builder.setContentTitle("正在转换：${single.outputBaseName}")
                 .setContentText(if (single.indeterminate) "正在处理…" else "进度 ${(single.progress * 100).roundToInt()}%")
             if (single.indeterminate) {
@@ -117,7 +189,7 @@ class ConversionForegroundService : Service() {
                 builder.setProgress(100, (single.progress * 100).roundToInt().coerceIn(0, 100), false)
             }
         } else {
-            builder.setContentTitle("Morph 正在转换 $running 项" + if (queuedCount > 0) " · 排队 $queuedCount 项" else "")
+            builder.setContentTitle("Morph 正在转换 ${running.size} 项" + if (queuedCount > 0) " · 排队 $queuedCount 项" else "")
                 .setContentText("后台离线处理中，点击查看任务详情")
                 .setProgress(100, 0, true)
         }
@@ -125,21 +197,37 @@ class ConversionForegroundService : Service() {
     }
 
     private fun createChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val lowChannel = NotificationChannel(
             CHANNEL_ID,
             "格式转换任务",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "后台文件转换进度通知"
+            description = "后台文件转换进度通知（标准样式）"
             setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
         }
-        manager?.createNotificationChannel(channel)
+        manager.createNotificationChannel(lowChannel)
+
+        if (Build.VERSION.SDK_INT >= LIVE_UPDATES_MIN_SDK) {
+            val liveChannel = NotificationChannel(
+                LIVE_CHANNEL_ID,
+                "实时更新转换进度",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Android 实时更新（Live Updates）胶囊与锁屏进度卡片"
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+            }
+            manager.createNotificationChannel(liveChannel)
+        }
     }
 
     private fun startForegroundCompat(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceCompat.startForeground(
+            androidx.core.app.ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
                 notification,
@@ -153,7 +241,7 @@ class ConversionForegroundService : Service() {
     @androidx.annotation.RequiresApi(35)
     override fun onTimeout(startId: Int, fgsType: Int) {
         super.onTimeout(startId, fgsType)
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf(startId)
     }
 
@@ -167,7 +255,9 @@ class ConversionForegroundService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "morph_conversion_tasks"
+        private const val LIVE_CHANNEL_ID = "morph_live_conversion_v1"
         private const val NOTIFICATION_ID = 1001
+        private const val LIVE_UPDATES_MIN_SDK = 36
         private const val ACTION_CANCEL_ALL = "com.yule.morph.action.CANCEL_ALL_TASKS"
 
         fun start(context: Context) {
@@ -175,4 +265,5 @@ class ConversionForegroundService : Service() {
             ContextCompat.startForegroundService(context, intent)
         }
     }
+
 }

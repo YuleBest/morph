@@ -176,6 +176,40 @@ internal fun SettingsMaterial(
             }
         }
 
+        // 通知
+        item(key = "notify_header") { M3SectionHeader("通知") }
+        item(key = "notify_group") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+            ) {
+                M3SegmentedSwitchItem(
+                    index = 0,
+                    count = if (state.liveUpdateSupported) 2 else 1,
+                    title = "实时更新通知（Live Updates）",
+                    summary = when {
+                        !state.liveUpdateSupported -> "需要 Android 16 及以上，当前系统使用标准进度通知"
+                        state.canPostPromoted -> "状态栏胶囊、锁屏置顶与展开进度卡实时显示"
+                        else -> "系统尚未允许实时更新，可开启后点击下方项授权"
+                    },
+                    checked = state.liveUpdateEnabled && state.liveUpdateSupported,
+                    onCheckedChange = actions.onLiveUpdateChange,
+                    enabled = state.liveUpdateSupported
+                )
+                if (state.liveUpdateSupported) {
+                    M3SegmentedItem(
+                        index = 1,
+                        count = 2,
+                        title = "实时更新系统权限",
+                        summary = if (state.canPostPromoted) "已允许 · 点击调整系统授权" else "点击前往系统设置允许实时更新",
+                        onClick = actions.onOpenLiveUpdateSettings
+                    )
+                }
+            }
+        }
+
         // 转换
         item(key = "conv_header") { M3SectionHeader("转换") }
         item(key = "conv_group") {
