@@ -405,7 +405,7 @@ object SubtitleCodec {
                         val h = parts[0].toLongOrNull() ?: return null
                         val m = parts[1].toLongOrNull() ?: return null
                         val secPart = parts[2]
-                        val s = secPart.substringBefore('.', "").substringBefore(',', "").toLongOrNull() ?: return null
+                        val s = secPart.substringBefore('.').substringBefore(',').toLongOrNull() ?: return null
                         val fracDigits = when {
                             secPart.contains('.') -> secPart.substringAfter('.').filter { it.isDigit() }
                             secPart.contains(',') -> secPart.substringAfter(',').filter { it.isDigit() }
@@ -417,7 +417,7 @@ object SubtitleCodec {
                     2 -> {
                         val m = parts[0].toLongOrNull() ?: return null
                         val secPart = parts[1]
-                        val s = secPart.substringBefore('.', "").toLongOrNull() ?: return null
+                        val s = secPart.substringBefore('.').toLongOrNull() ?: return null
                         val fracDigits = secPart.substringAfter('.', "").filter { it.isDigit() }
                         val ms = fracDigits.padEnd(3, '0').take(3).toLongOrNull() ?: 0L
                         m * 60_000L + s * 1000L + ms

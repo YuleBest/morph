@@ -40,15 +40,7 @@ class ExtendedSubtitleAndFilterTest {
         """.trimIndent()
         assertEquals(SourceFormat.TTML, FormatDetector.detect(ttml.toByteArray(), "sub.xml").format)
         val cues = SubtitleCodec.parse(ttml, SubtitleFormat.TTML)
-        val t1 = SubtitleCodec.parseTtmlTime("00:00:01.200")
-        val t2 = SubtitleCodec.parseTtmlTime("00:00:04.000")
-        val domCount = runCatching {
-            val f = javax.xml.parsers.DocumentBuilderFactory.newInstance()
-            f.isNamespaceAware = true
-            val d = f.newDocumentBuilder().parse(java.io.ByteArrayInputStream(ttml.toByteArray()))
-            d.getElementsByTagNameNS("*", "p").length
-        }.getOrDefault(-1)
-        assertEquals("TTML parsed cues=$cues, t1=$t1, t2=$t2, domNsP=$domCount", 2, cues.size)
+        assertEquals("TTML parsed cues=$cues", 2, cues.size)
         assertEquals(1200L, cues[0].startMs)
         assertEquals(3500L, cues[0].endMs)
         assertEquals(6000L, cues[1].endMs) // begin + dur=2s
