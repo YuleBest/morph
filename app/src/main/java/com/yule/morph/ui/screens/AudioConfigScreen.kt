@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,9 +29,8 @@ import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.ui.components.MorphDropdown
 import com.yule.morph.ui.components.MorphPageScaffold
+import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -49,15 +47,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val BITRATE_OPTIONS = listOf("96k", "128k", "192k", "256k", "320k")
-private val INPUT_LIST_JSON = Json { ignoreUnknownKeys = true }
-private val inputListSaver = Saver<List<InputFileInfo>, String>(
-    save = { INPUT_LIST_JSON.encodeToString(ListSerializer(InputFileInfo.serializer()), it) },
-    restore = { text ->
-        runCatching {
-            INPUT_LIST_JSON.decodeFromString(ListSerializer(InputFileInfo.serializer()), text)
-        }.getOrDefault(emptyList())
-    }
-)
 
 @Composable
 fun AudioConfigScreen(

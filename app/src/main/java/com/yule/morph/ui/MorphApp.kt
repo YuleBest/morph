@@ -32,8 +32,12 @@ import com.yule.morph.ui.components.MorphBottomBar
 import com.yule.morph.ui.components.MorphTab
 import com.yule.morph.ui.components.rememberBlurBackdrop
 import com.yule.morph.ui.navigation.Route
+import com.yule.morph.conversion.ImageOutputFormat
+import com.yule.morph.job.ConversionMode
+import com.yule.morph.job.InputFileInfo
 import com.yule.morph.ui.screens.AudioConfigScreen
 import com.yule.morph.ui.screens.HomeScreen
+import com.yule.morph.ui.screens.ImageConfigScreen
 import com.yule.morph.ui.screens.SettingsScreen
 import com.yule.morph.ui.screens.TasksScreen
 import com.yule.morph.ui.theme.LocalBackgroundBlurEnabled
@@ -101,12 +105,12 @@ fun MorphApp() {
                 if (inputs.isEmpty()) return@LaunchedEffect
                 val isAudio = payload.mimeType?.startsWith("audio") == true ||
                     inputs.first().mimeType?.startsWith("audio") == true
+                selectedMainTabIndex = MorphTab.CONVERT.ordinal
+                while (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex)
                 if (isAudio) {
-                    selectedMainTabIndex = MorphTab.CONVERT.ordinal
-                    while (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex)
                     rootBackStack.add(Route.AudioConfig(inputs))
                 } else {
-                    showMessage("分享的图片文件将在图片转换功能开放后支持")
+                    rootBackStack.add(Route.ImageConfig(ConversionMode.IMAGE, inputs, null))
                 }
             }
 
@@ -133,11 +137,27 @@ fun MorphApp() {
                             onSelectedTabChange = { selectedMainTabIndex = it },
                             ambientBackgroundEnabled = ambientBackgroundEnabled,
                             onNavigateToAudio = { inputs -> rootBackStack.add(Route.AudioConfig(inputs)) },
-                            onShowMessage = showMessage
+                            onNavigateToImage = { mode, inputs, format ->
+                                rootBackStack.add(Route.ImageConfig(mode, inputs, format))
+                            }
                         )
                     }
                     entry<Route.AudioConfig> { route ->
                         AudioConfigScreen(
+                            initialInputs = route.inputs,
+                            ambientBackground = ambientBackgroundEnabled,
+                            onBack = { if (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex) },
+                            onStarted = {
+                                popToMainAndSelectTab(MorphTab.TASKS)
+                                showMessage("已加入转换队列，正在后台处理")
+                            },
+                            onShowMessage = showMessage
+                        )
+                    }
+                    entry<Route.ImageConfig> { route ->
+                        ImageConfigScreen(
+                            initialMode = route.mode,
+                            initialFormat = route.initialFormat,
                             initialInputs = route.inputs,
                             ambientBackground = ambientBackgroundEnabled,
                             onBack = { if (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex) },
@@ -159,8 +179,8 @@ private fun MainTabsScaffold(
     selectedTabIndex: Int,
     onSelectedTabChange: (Int) -> Unit,
     ambientBackgroundEnabled: Boolean,
-    onNavigateToAudio: (List<com.yule.morph.job.InputFileInfo>) -> Unit,
-    onShowMessage: (String) -> Unit
+    onNavigateToAudio: (List<InputFileInfo>) -> Unit,
+    onNavigateToImage: (ConversionMode, List<InputFileInfo>, ImageOutputFormat?) -> Unit
 ) {
     val initialTab = MorphTab.entries.getOrNull(selectedTabIndex) ?: MorphTab.CONVERT
     val pagerState = rememberPagerState(
@@ -231,7 +251,7 @@ private fun MainTabsScaffold(
                         outerPadding = outerPadding,
                         ambientBackground = ambientBackgroundEnabled,
                         onNavigateToAudio = onNavigateToAudio,
-                        onShowMessage = onShowMessage
+                        onNavigateToImage = onNavigateToImage
                     )
                     MorphTab.TASKS -> TasksScreen(
                         outerPadding = outerPadding,

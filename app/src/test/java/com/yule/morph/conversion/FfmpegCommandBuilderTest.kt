@@ -71,6 +71,29 @@ class FfmpegCommandBuilderTest {
     }
 
     @Test
+    fun tiffUsesLzwCompressionAndBmpIs24Bit() {
+        val tiff = FfmpegCommandBuilder.buildStaticImage(
+            bin, "in.png", "out.tiff", ImageParams(format = ImageOutputFormat.TIFF)
+        )
+        assertTrue(tiff.windowed(2).any { it[0] == "-c:v" && it[1] == "tiff" })
+        assertTrue(tiff.windowed(2).any { it[0] == "-compression_algo" && it[1] == "lzw" })
+
+        val bmp = FfmpegCommandBuilder.buildStaticImage(
+            bin, "in.png", "out.bmp", ImageParams(format = ImageOutputFormat.BMP)
+        )
+        assertTrue(bmp.windowed(2).any { it[0] == "-c:v" && it[1] == "bmp" })
+        assertTrue(bmp.windowed(2).any { it[0] == "-pix_fmt" && it[1] == "bgr24" })
+    }
+
+    @Test
+    fun gifFrameExtractionUsesPassthroughFpsMode() {
+        val png = FfmpegCommandBuilder.buildGifToPngFrames(bin, "in.gif", "/tmp/frames/frame_%04d.png")
+        assertTrue(png.windowed(2).any { it[0] == "-fps_mode" && it[1] == "passthrough" })
+        assertFalse(png.contains("-vsync"))
+        assertTrue(png.contains("frame_%04d.png"))
+    }
+
+    @Test
     fun gifToWebpUsesAnimatedEncoderAndWebpContainer() {
         val cmd = FfmpegCommandBuilder.buildGifToWebp(bin, "in.gif", "out.webp", ImageParams(quality = 80))
         assertTrue(cmd.windowed(2).any { it[0] == "-c:v" && it[1] == "libwebp_anim" })
