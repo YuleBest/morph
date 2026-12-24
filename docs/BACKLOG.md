@@ -2,22 +2,22 @@
 
 本文件记录参考 `KnifeLemon/Filee` 整理后的剩余转换能力分级，供后续按优先级挑选实现。所有条目的前提是：**Morph 保持纯本地离线、不声明 `INTERNET` 权限、APK 仅 `arm64-v8a`（除非另行决策）**。
 
-## 1. 第二批轻松可做（纯离线、技术路线清晰、工作量可控）
+## 0. 已完成批次速览
 
-- 电子书基础文本互转：`EPUB ↔ TXT / HTML / Markdown / EPUB`、`FB2 ↔ EPUB/TXT`（ZIP + OPF + XHTML/XML 解析，纯 Kotlin 可控）。
-- 漫画与相册：`CBZ → PDF`（ZIP 图片按序写入 PdfDocument）、`PDF → CBZ`。
-- 老无 DRM `MOBI → TXT / EPUB`（仅输入侧文本提取：PalmDB 结构 + PalmDOC LZ77 解压；不含 Huff/CDIC 时可先提示不支持；不做 DRM 破解）。
-- PDF 整理增强（需 `PDFBox-Android`，APK 增加约 10–15 MB）：**PDF 合并、按页码/每 N 页拆分、旋转/页码重排、加密码/解除已知密码、元数据清理**，配合真机测试验证。
-- 压缩包常用项（`Commons Compress` + `xz-java`，APK 增加约 3–6 MB）：**ZIP 打包/解压（含密码解压）、7z 解压与打包、TAR / TAR.GZ / TAR.BZ2 / TAR.XZ 打包解压、RAR 仅解压**（`junrar`，注意 GPL 许可库单独合规标注）。必须做好防 Zip-Slip 路径穿越与大文件内存流式处理。
-- 字幕扩展子集：`SAMI(.smi)`、`TTML`、`MicroDVD`（需提供帧率）、`SUB` 基础互转（复用 `SubtitleCodec` 的 `SubtitleCue` 中间模型即可快速增加）。
-- 调色板工具：`PAL (RIFF/JASC) / GIMP GPL / Adobe ACT ↔ HEX 文本 / JSON / 色卡 PNG/SVG`（纯字节与文本，零包体）。
-- 播放列表互转：`M3U / M3U8 / PLS / XSPF ↔ 其他列表格式`（纯文本/XML 解析，零包体）。
-- 标记文本工具：`Markdown ↔ HTML`（`commonmark-java` 纯 Java 库）、`HTML → 纯文本`、`CSV ↔ JSON`、结构化 `JSON ↔ YAML`（`SnakeYAML` 纯 Java 库，复杂锚点/类型需有损映射说明）。
-- 地理与办公简单数据：`GeoJSON / KML / GPX ↔ GeoJSON/CSV`（经纬度坐标文本解析）；`vCard (.vcf) ↔ CSV`（处理折行 folding 与 UTF-8）；`iCalendar (.ics) ↔ CSV` 基础事件字段。
-- 3D 基础网格：`STL ↔ OBJ`（三角面片顶点读写，纯字节/文本，不含材质动画）。
+- 第一批：音频扩展与视频提取、图片专业格式与 ICNS、APNG 动图、图片/PDF 互转、SRT/VTT/ASS/LRC 字幕互转、XLSX↔CSV 与 DOCX 提取、SVG 矢量工具。
+- 第二批（本批）：EPUB 读写与 FB2 读取、TXT/HTML/Markdown 与电子书互转、无 DRM PalmDOC MOBI 提取文本；CBZ↔PDF；PDFBox 合并与页码范围提取（保留矢量、不支持加密 PDF）；ZIP/7Z/TAR/TAR.GZ 打包与 ZIP/7Z/RAR/TAR/GZ/TAR.GZ 解压（支持传统 RAR 密码尝试，不支持加密 ZIP）；SMI/TTML 字幕加入互转矩阵；Markdown↔HTML/TXT、CSV/JSON/YAML 互转；调色板 GPL/PAL/ACT/HEX/JSON/色卡 PNG；播放列表 M3U/PLS/XSPF。并增加按文件独立设定目标格式、任务页按格式筛选与全局精简文案。
+
+## 1. 后续轻松可做（仍未实现）
+
+- 电子书 HTML 互转保留更多样式、CBR/CB7 漫画压缩包直接转 PDF（已有 RAR/7z 解压底层，加路由即可）。
+- PDF 整理增强扩展：按 N 页分组拆分为多个 PDF 打 ZIP、页面旋转（90/180/270）、已知密码解密另存（PDFBox 已集成，仅需补路由与参数）。
+- 压缩包增强：`TAR.BZ2 / TAR.XZ` 解压（Commons Compress 已带 BZip2 解码，xz 已集成）、单文件 `BZ2 / XZ` 压缩解压、传统 ZipCrypto 密码 ZIP 解压（若换更高版本 Commons Compress 并验证 Android 兼容）或明确密码提示优化。
+- 字幕 `MicroDVD(.sub)`（需提供帧率参数）。
+- 地理与办公简单数据：`GeoJSON / KML / GPX ↔ GeoJSON/CSV`、`vCard (.vcf) ↔ CSV`（处理折行 folding 与 UTF-8）、`iCalendar (.ics) ↔ CSV`。
+- 3D 基础网格：`STL ↔ OBJ`（三角面片顶点读写，不含材质动画）。
 - 音频小工具：`音频拼接合并`（FFmpeg `concat` 滤镜重编码，先统一采样率声道）、`音频裁剪区间`（`-ss`/`-to`）、`倍速变速不变调`（`atempo` 链）、`音量增益/响度标准化`（`loudnorm`）。
-- 音频原音轨直拷（`-c:a copy`，不重编码秒转，如 AAC 音轨直封 M4A，需先探测编码类型匹配目标容器）。
-- 更多现成 FFmpeg 原生编码格式（需先做宏确认或轻量扩展重编）：`CAF / AU` 音频容器、`PPM` 位图、`APNG` 首帧静态导出增强、JPEG 2000 codestream 试验支持。
+- 音频原音轨直拷（`-c:a copy`，不重编码秒转，需先探测编码类型匹配目标容器）。
+- 更多现成 FFmpeg 原生编码格式：`CAF / AU` 音频容器、`PPM` 位图、JPEG 2000 codestream 试验支持。
 - 邮件与网页文本：`EML / MHTML → HTML/TXT/附件 ZIP`（纯 MIME 解析，base64/quoted-printable 解码，图片内联 base64）。
 
 ## 2. 难做但有条件可做（需要专门权衡包体、原生库或许可）

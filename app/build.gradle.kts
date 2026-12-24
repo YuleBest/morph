@@ -128,6 +128,15 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.documentfile)
     implementation(libs.androidsvg)
+    implementation(libs.pdfbox.android) {
+        exclude(group = "org.bouncycastle")
+    }
+    implementation(libs.commons.compress)
+    implementation(libs.xz)
+    implementation(libs.junrar)
+    implementation(libs.commonmark)
+    implementation(libs.jsoup)
+    implementation(libs.snakeyaml)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -37,21 +37,23 @@ object OutputCommitter {
         extension: String,
         mimeType: String,
         category: OutputCategory,
-        customTreeUri: String?
+        customTreeUri: String?,
+        subFolder: String? = null
     ): SavedOutput {
-        if (!sourceFile.isFile || sourceFile.length() <= 0L) {
-            throw IOException("转换引擎没有生成有效输出文件")
+        if (!sourceFile.isFile) {
+            throw IOException("没有生成有效输出文件")
         }
         val cleanBase = OutputNaming.sanitizeBaseName(baseName)
         val cleanExt = extension.removePrefix(".").lowercase()
+        val cleanSub = subFolder?.trim()?.takeIf { it.isNotEmpty() }?.let { OutputNaming.sanitizeBaseName(it) }
 
         if (!customTreeUri.isNullOrBlank()) {
-            return commitToTree(context, sourceFile, cleanBase, cleanExt, mimeType, Uri.parse(customTreeUri))
+            return commitToTree(context, sourceFile, cleanBase, cleanExt, mimeType, Uri.parse(customTreeUri), cleanSub)
         }
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            commitToMediaStore(context, sourceFile, cleanBase, cleanExt, mimeType, category)
+            commitToMediaStore(context, sourceFile, cleanBase, cleanExt, mimeType, category, cleanSub)
         } else {
-            commitLegacyStorage(context, sourceFile, cleanBase, cleanExt, mimeType, category)
+            commitLegacyStorage(context, sourceFile, cleanBase, cleanExt, mimeType, category, cleanSub)
         }
     }
 
@@ -61,29 +63,41 @@ object OutputCommitter {
         baseName: String,
         extension: String,
         mimeType: String,
-        treeUri: Uri
+        treeUri: Uri,
+        subFolder: String?
     ): SavedOutput {
-        val treeDir = DocumentFile.fromTreeUri(context, treeUri)
-        if (treeDir == null || !treeDir.canWrite()) {
+        val rootDir = DocumentFile.fromTreeUri(context, treeUri)
+        if (rootDir == null || !rootDir.canWrite()) {
             throw SecurityException("自定义保存目录不可写，请在设置中重新选择保存位置")
         }
+        var parentDir: DocumentFile = rootDir
+        if (subFolder != null) {
+            val existing = rootDir.findFile(subFolder)
+            parentDir = when {
+                existing != null && existing.isDirectory -> existing
+                existing != null -> throw IOException("自定义目录下已存在同名文件，无法创建子文件夹：$subFolder")
+                else -> rootDir.createDirectory(subFolder) ?: throw IOException("无法在自定义目录创建子文件夹：$subFolder")
+            }
+        }
+        val parentName = if (subFolder != null) "自定义目录/$subFolder" else "自定义目录"
+
         var candidate = ""
         var targetDoc: DocumentFile? = null
         for (attempt in 0 until 1000) {
             candidate = OutputNaming.candidateName(baseName, extension, attempt)
-            if (treeDir.findFile(candidate) == null) {
-                targetDoc = treeDir.createFile(mimeType, candidate)
+            if (parentDir.findFile(candidate) == null) {
+                targetDoc = parentDir.createFile(mimeType, candidate)
                 if (targetDoc != null) break
             }
         }
-        val doc = targetDoc ?: throw IOException("无法在自定义目录创建输出文件")
+        val doc = targetDoc ?: throw IOException("无法在目录创建输出文件")
         try {
             writeToUri(context, doc.uri, sourceFile)
         } catch (t: Throwable) {
             runCatching { doc.delete() }
             throw t
         }
-        return SavedOutput(doc.uri.toString(), "自定义目录/$candidate", sourceFile.length())
+        return SavedOutput(doc.uri.toString(), "$parentName/$candidate", sourceFile.length())
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -93,7 +107,8 @@ object OutputCommitter {
         baseName: String,
         extension: String,
         mimeType: String,
-        category: OutputCategory
+        category: OutputCategory,
+        subFolder: String?
     ): SavedOutput {
         val collection = when (category) {
             OutputCategory.MUSIC -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -105,7 +120,8 @@ object OutputCommitter {
             OutputCategory.PICTURES -> Environment.DIRECTORY_PICTURES
             OutputCategory.DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
         }
-        val relativePath = "$topFolder/Morph/"
+        val relBase = "$topFolder/Morph" + (if (subFolder != null) "/$subFolder" else "")
+        val relativePath = "$relBase/"
         val resolver = context.contentResolver
 
         var candidate = ""
@@ -148,7 +164,7 @@ object OutputCommitter {
             throw t
         }
 
-        val displayPath = "$topFolder/Morph/$candidate"
+        val displayPath = "$relBase/$candidate"
         return SavedOutput(uri.toString(), displayPath, sourceFile.length())
     }
 
@@ -158,7 +174,8 @@ object OutputCommitter {
         baseName: String,
         extension: String,
         mimeType: String,
-        category: OutputCategory
+        category: OutputCategory,
+        subFolder: String?
     ): SavedOutput {
         val granted = ContextCompat.checkSelfPermission(
             context,
@@ -173,7 +190,9 @@ object OutputCommitter {
             OutputCategory.PICTURES -> Environment.DIRECTORY_PICTURES
             OutputCategory.DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
         }
+        val relBase = "$topFolder/Morph" + (if (subFolder != null) "/$subFolder" else "")
         val parent = File(Environment.getExternalStoragePublicDirectory(topFolder), "Morph")
+            .let { if (subFolder != null) File(it, subFolder) else it }
         if (!parent.exists() && !parent.mkdirs()) {
             throw IOException("无法创建输出目录：${parent.absolutePath}")
         }
@@ -200,7 +219,7 @@ object OutputCommitter {
         MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), arrayOf(mimeType), null)
         return SavedOutput(
             uri = Uri.fromFile(outFile).toString(),
-            displayPath = "$topFolder/Morph/$candidate",
+            displayPath = "$relBase/$candidate",
             sizeBytes = outFile.length()
         )
     }

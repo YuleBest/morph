@@ -21,8 +21,21 @@ Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，�
   - `XLSX → CSV`（多 sheet 自动打包 ZIP，UTF-8 带 BOM 方便 Excel 直接打开；日期等样式数字按原始数值导出）
   - `CSV / TSV → XLSX`（单元格按文本写入，避免长编号精度丢失）
   - `DOCX → TXT / Markdown`（提取段落、标题层级与表格文字，不含嵌入图片与复杂排版）
-- **字幕与歌词**：`SRT ↔ WebVTT (VTT) ↔ ASS` 与 `LRC` 互转，支持 UTF-8 / UTF-16 / GB18030 编码识别并统一输出 UTF-8，可一键清理样式特效标签。
-- **SVG 矢量工具**：`SVG ↔ SVGZ`、`SVG → 高清 PNG`（保留透明背景、自定义宽度像素）、`SVG → 矢量 PDF`（基于 AndroidSVG 本地渲染）。
+- **字幕与歌词**：`SRT / VTT / ASS / LRC / SMI / TTML` 互转，支持 UTF-8 / UTF-16 / GB18030 编码识别并统一输出 UTF-8，可清理样式特效标签。
+- **SVG 矢量工具**：`SVG ↔ SVGZ`、`SVG → 高清 PNG`、`SVG → 矢量 PDF`。
+- **第二批新增**：
+  - **电子书**：`EPUB` 读写、`FB2` 读取、`TXT / HTML / Markdown ↔ EPUB`（生成合规 EPUB 2，首条目 STORED mimetype）、无 DRM 的 PalmDOC `MOBI` 提取文本（Huff/CDIC 高级压缩与 DRM 文件不支持）。
+  - **漫画**：`CBZ / 图片 ZIP → PDF`（文件名自然排序）、`PDF → CBZ`。
+  - **PDF 整理**（PDFBox-Android，本地保留矢量清晰度）：**合并多个 PDF**、**按页码范围提取页面**。带密码加密的 PDF 不支持。
+  - **压缩包**：任意文件打包为 `ZIP / 7Z / TAR / TAR.GZ`；解压 `ZIP / 7Z / RAR / TAR / TAR.GZ / GZ`（多文件自动存入 `Download/Morph/<压缩包名>/` 子目录，带防 Zip-Slip 与解压总量预算保护；加密 ZIP / 加密 RAR 不支持）。
+  - **调色板**：`GIMP GPL / PAL（RIFF/JASC）/ Adobe ACT` 互转，输出 `HEX 列表 / JSON / 色卡 PNG 图片`（ACT 输出最多 256 色）。
+  - **播放列表**：`M3U (含 M3U8) / PLS / XSPF` 互转（统一 UTF-8）。
+  - **文本与数据**：`Markdown → HTML / 纯文本`、`HTML → Markdown / 纯文本`、`CSV / TSV ↔ JSON`、`JSON ↔ YAML`（YAML 使用 `SafeConstructor` 安全解析）。
+
+## 多文件单独目标与任务筛选
+
+- 多选文件进入配置页后，默认所有文件跟随顶部「批量统一目标」。点每个文件卡片上的 **「改目标」** 可以只为当前文件选择推荐目标或其他兼容目标，支持混合格式各转各的；点「全部统一」一键恢复一致。
+- 任务页提供 **状态筛选 + 格式筛选**（格式胶囊按当前任务中实际出现的目标格式动态生成，如 MP3 / PDF / CSV / ZIP）。
 
 ## 默认保存位置与权限
 

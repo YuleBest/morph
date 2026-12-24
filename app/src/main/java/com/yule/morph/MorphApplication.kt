@@ -8,6 +8,7 @@ class MorphApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         SettingsRepository.init(this)
+        runCatching { com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(this) }
         TaskQueueRepository.init(this)
     }
 }

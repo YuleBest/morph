@@ -216,7 +216,7 @@ object OfficeTextCodec {
             val relId = sheetEl.getAttributeNS(NS_REL_DOC, "id").ifBlank { sheetEl.getAttribute("r:id") }
             val target = relTargets[relId]
                 ?: "worksheets/sheet${i + 1}.xml"
-            val normalized = normalizeZipPath("xl", target)
+            val normalized = resolveZipRelativePath("xl", target)
             val sheetXml = entries[normalized] ?: entries["xl/worksheets/sheet${i + 1}.xml"] ?: continue
             result.add(sheetName to parseWorksheetToCsv(sheetXml, sharedStrings))
         }
@@ -520,23 +520,6 @@ object OfficeTextCodec {
         return out.toByteArray()
     }
 
-    private fun normalizeZipPath(baseDir: String, target: String): String {
-        val rawSegments = if (target.startsWith("/")) {
-            target.trimStart('/').split('/')
-        } else {
-            (baseDir.trim('/') + "/" + target).split('/')
-        }
-        val stack = mutableListOf<String>()
-        for (seg in rawSegments) {
-            when (seg) {
-                "", "." -> Unit
-                ".." -> if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
-                else -> stack.add(seg)
-            }
-        }
-        return stack.joinToString("/")
-    }
-
     fun columnLetters(zeroBasedIndex: Int): String {
         var n = zeroBasedIndex + 1
         val sb = StringBuilder()
@@ -585,4 +568,21 @@ object OfficeTextCodec {
         zip.write(bytes)
         zip.closeEntry()
     }
+}
+
+internal fun resolveZipRelativePath(baseDir: String, target: String): String {
+    val rawSegments = if (target.startsWith("/")) {
+        target.trimStart('/').split('/')
+    } else {
+        (baseDir.trim('/') + "/" + target).split('/')
+    }
+    val stack = mutableListOf<String>()
+    for (seg in rawSegments) {
+        when (seg) {
+            "", "." -> Unit
+            ".." -> if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+            else -> stack.add(seg)
+        }
+    }
+    return stack.joinToString("/")
 }

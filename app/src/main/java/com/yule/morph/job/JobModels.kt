@@ -23,7 +23,17 @@ enum class ConversionMode(val label: String, val multiInput: Boolean = false) {
     XLSX_TO_CSV("XLSX 转 CSV"),
     CSV_TO_XLSX("CSV 转 XLSX"),
     DOCX_TO_TEXT("Word 提取文字"),
-    VECTOR("SVG 矢量转换")
+    VECTOR("SVG 矢量转换"),
+    EBOOK("电子书与文本转换"),
+    CBZ_TO_PDF("漫画 CBZ 转 PDF"),
+    PDF_TO_CBZ("PDF 转漫画 CBZ"),
+    PDF_MERGE("PDF 合并", multiInput = true),
+    PDF_EXTRACT("PDF 提取页面"),
+    ARCHIVE_PACK("打包压缩包", multiInput = true),
+    ARCHIVE_EXTRACT("解压压缩包"),
+    PALETTE("调色板转换"),
+    PLAYLIST("播放列表转换"),
+    MARKUP_DATA("文本与数据转换")
 }
 
 enum class JobStatus {
@@ -93,6 +103,9 @@ data class VectorParams(
 )
 
 @Serializable
+data class ArchiveParams(val password: String = "")
+
+@Serializable
 data class InputFileInfo(
     val uri: String,
     val displayName: String,
@@ -123,6 +136,7 @@ data class ConversionTask(
     val pdfParams: PdfParams? = null,
     val subtitleParams: SubtitleParams? = null,
     val vectorParams: VectorParams? = null,
+    val archiveParams: ArchiveParams? = null,
     val targetToken: String? = null,
     val forcedSourceFormat: String? = null,
     val status: JobStatus = JobStatus.QUEUED,
@@ -147,6 +161,30 @@ fun trimTaskHistory(tasks: List<ConversionTask>, maxInactive: Int = 200): List<C
     val active = tasks.filter { it.isActive }.sortedBy { it.createdAt }
     val inactive = tasks.filter { !it.isActive }.sortedByDescending { it.finishedAt ?: it.createdAt }.take(maxInactive)
     return active + inactive
+}
+
+/** Short target format label used for Tasks tab format filtering (e.g. MP3, PDF, CSV, ZIP). */
+fun ConversionTask.formatFilterTag(): String = when (mode) {
+    ConversionMode.AUDIO -> audioParams?.format?.shortName ?: "MP3"
+    ConversionMode.IMAGE -> imageParams?.format?.shortName ?: "JPG"
+    ConversionMode.GIF_TO_WEBP -> "动态 WebP"
+    ConversionMode.GIF_TO_FRAMES, ConversionMode.VIDEO_TO_FRAMES -> "ZIP"
+    ConversionMode.IMAGES_TO_GIF, ConversionMode.VIDEO_TO_GIF, ConversionMode.APNG_TO_GIF -> "GIF"
+    ConversionMode.GIF_TO_APNG, ConversionMode.IMAGES_TO_APNG -> "APNG"
+    ConversionMode.IMAGES_TO_PDF, ConversionMode.CBZ_TO_PDF, ConversionMode.PDF_MERGE, ConversionMode.PDF_EXTRACT -> "PDF"
+    ConversionMode.PDF_TO_CBZ -> "CBZ"
+    ConversionMode.PDF_TO_IMAGES -> if (pdfParams?.saveAsZip != false) "ZIP" else (if (targetToken == "jpg" || pdfParams?.jpgOutput == true) "JPG" else "PNG")
+    ConversionMode.SUBTITLE -> (targetToken ?: "srt").uppercase()
+    ConversionMode.XLSX_TO_CSV -> "CSV"
+    ConversionMode.CSV_TO_XLSX -> "XLSX"
+    ConversionMode.DOCX_TO_TEXT -> if (targetToken == "md") "MD" else "TXT"
+    ConversionMode.VECTOR -> (targetToken ?: "png").uppercase()
+    ConversionMode.EBOOK -> (targetToken ?: "epub").uppercase()
+    ConversionMode.ARCHIVE_PACK -> (targetToken ?: "zip").uppercase()
+    ConversionMode.ARCHIVE_EXTRACT -> "解压"
+    ConversionMode.PALETTE -> if (targetToken == "swatch") "色卡" else (targetToken ?: "gpl").uppercase()
+    ConversionMode.PLAYLIST -> (targetToken ?: "m3u").uppercase()
+    ConversionMode.MARKUP_DATA -> (targetToken ?: "txt").uppercase()
 }
 
 fun baseNameWithoutExtension(displayName: String): String {

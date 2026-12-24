@@ -207,6 +207,8 @@ object ExtendedExecutors {
             "VTT" -> com.yule.morph.conversion.SubtitleFormat.VTT
             "ASS" -> com.yule.morph.conversion.SubtitleFormat.ASS
             "LRC" -> com.yule.morph.conversion.SubtitleFormat.LRC
+            "SMI" -> com.yule.morph.conversion.SubtitleFormat.SMI
+            "TTML" -> com.yule.morph.conversion.SubtitleFormat.TTML
             else -> SubtitleCodec.detectFormat(text, info.extension)
         }
         val cues = SubtitleCodec.parse(text, sourceFormat)

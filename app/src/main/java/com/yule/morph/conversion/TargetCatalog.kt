@@ -10,7 +10,8 @@ data class TargetPreset(
     val targetToken: String,
     val keywords: String,
     val description: String,
-    val combineInputs: Boolean = false
+    val combineInputs: Boolean = false,
+    val sourceWhitelist: Set<SourceFormat>? = null
 )
 
 object TargetCatalog {
@@ -34,15 +35,11 @@ object TargetCatalog {
 
     fun compatibleTargets(source: SourceFormat): List<TargetPreset> = all.filter { isCompatible(it, source) }
 
-    fun isCompatible(preset: TargetPreset, source: SourceFormat): Boolean = when (preset.mode) {
-        ConversionMode.AUDIO -> source.family in setOf(FormatFamily.AUDIO, FormatFamily.VIDEO, FormatFamily.UNKNOWN)
-        ConversionMode.IMAGE -> {
-            if (preset.targetToken == ImageOutputFormat.ICNS.name) {
-                source in ffmpegImageSources || source == SourceFormat.UNKNOWN
-            } else {
-                source in ffmpegImageSources || source == SourceFormat.UNKNOWN
-            }
-        }
+    fun isCompatible(preset: TargetPreset, source: SourceFormat): Boolean {
+        if (preset.sourceWhitelist != null) return source in preset.sourceWhitelist
+        return when (preset.mode) {
+            ConversionMode.AUDIO -> source.family in setOf(FormatFamily.AUDIO, FormatFamily.VIDEO, FormatFamily.UNKNOWN)
+            ConversionMode.IMAGE -> source in ffmpegImageSources || source == SourceFormat.UNKNOWN
         ConversionMode.GIF_TO_WEBP, ConversionMode.GIF_TO_FRAMES -> source in setOf(SourceFormat.GIF, SourceFormat.APNG)
         ConversionMode.GIF_TO_APNG -> source == SourceFormat.GIF
         ConversionMode.APNG_TO_GIF -> source == SourceFormat.APNG
@@ -57,6 +54,15 @@ object TargetCatalog {
         ConversionMode.CSV_TO_XLSX -> source in setOf(SourceFormat.CSV, SourceFormat.TSV)
         ConversionMode.DOCX_TO_TEXT -> source == SourceFormat.DOCX
         ConversionMode.VECTOR -> source in setOf(SourceFormat.SVG, SourceFormat.SVGZ)
+        ConversionMode.EBOOK -> source in setOf(SourceFormat.EPUB, SourceFormat.FB2, SourceFormat.MOBI, SourceFormat.TXT, SourceFormat.MARKDOWN, SourceFormat.HTML)
+        ConversionMode.CBZ_TO_PDF -> source in setOf(SourceFormat.CBZ, SourceFormat.ZIP)
+        ConversionMode.PDF_TO_CBZ, ConversionMode.PDF_EXTRACT, ConversionMode.PDF_MERGE -> source == SourceFormat.PDF
+        ConversionMode.ARCHIVE_PACK -> true
+        ConversionMode.ARCHIVE_EXTRACT -> source in setOf(SourceFormat.ZIP, SourceFormat.APK, SourceFormat.RAR, SourceFormat.SEVEN_ZIP, SourceFormat.TAR, SourceFormat.GZ, SourceFormat.CBZ)
+        ConversionMode.PALETTE -> source in setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)
+        ConversionMode.PLAYLIST -> source in setOf(SourceFormat.M3U, SourceFormat.PLS, SourceFormat.XSPF)
+        ConversionMode.MARKUP_DATA -> false
+        }
     }
 
     /**
@@ -105,7 +111,19 @@ object TargetCatalog {
             source == SourceFormat.GIF -> listOf("gif_webp", "gif_frames", "gif_apng", "image_png", "image_webp")
             source == SourceFormat.APNG -> listOf("apng_gif", "gif_webp", "gif_frames")
             source.family == FormatFamily.IMAGE -> listOf("image_jpg", "image_png", "image_webp", "img_pdf", "image_ico", "img_gif")
-            source == SourceFormat.PDF -> listOf("pdf_to_jpg", "pdf_to_png")
+            source == SourceFormat.PDF -> listOf("pdf_to_jpg", "pdf_to_png", "pdf_merge", "pdf_extract", "pdf_cbz")
+            source == SourceFormat.EPUB -> listOf("ebook_txt", "ebook_md", "ebook_html")
+            source in setOf(SourceFormat.FB2, SourceFormat.MOBI) -> listOf("ebook_epub", "ebook_txt", "ebook_html", "ebook_md")
+            source in setOf(SourceFormat.TXT, SourceFormat.MARKDOWN, SourceFormat.HTML) -> listOf("ebook_epub", "ebook_txt", "ebook_html")
+            source == SourceFormat.JSON -> listOf("json_csv", "json_yaml")
+            source == SourceFormat.YAML -> listOf("yaml_json")
+            source == SourceFormat.ZIP || source == SourceFormat.CBZ || source == SourceFormat.SEVEN_ZIP ||
+                source == SourceFormat.RAR || source == SourceFormat.TAR || source == SourceFormat.GZ ->
+                listOf("archive_extract", "pack_zip")
+            source.family == FormatFamily.PALETTE -> listOf("palette_swatch", "palette_gpl", "palette_json", "palette_hex")
+            source in setOf(SourceFormat.M3U, SourceFormat.PLS, SourceFormat.XSPF) ->
+                listOf("playlist_m3u", "playlist_pls", "playlist_xspf")
+            source in setOf(SourceFormat.JPG, SourceFormat.PNG, SourceFormat.WEBP) -> emptyList()
             source.family == FormatFamily.SUBTITLE -> subtitlePeerOrder(source)
             source == SourceFormat.XLSX -> listOf("xlsx_csv")
             source in setOf(SourceFormat.CSV, SourceFormat.TSV) -> listOf("csv_xlsx")
@@ -125,6 +143,7 @@ object TargetCatalog {
         SourceFormat.VTT -> listOf("subtitle_srt", "subtitle_ass", "subtitle_lrc")
         SourceFormat.ASS -> listOf("subtitle_srt", "subtitle_vtt", "subtitle_lrc")
         SourceFormat.LRC -> listOf("subtitle_srt", "subtitle_vtt")
+        SourceFormat.SMI, SourceFormat.TTML -> listOf("subtitle_srt", "subtitle_vtt", "subtitle_ass")
         else -> listOf("subtitle_srt", "subtitle_vtt")
     }
 
@@ -149,6 +168,15 @@ object TargetCatalog {
         ConversionMode.DOCX_TO_TEXT -> false
         ConversionMode.VECTOR -> (preset.targetToken == "svgz" && source == SourceFormat.SVGZ) ||
             (preset.targetToken == "svg" && source == SourceFormat.SVG)
+        ConversionMode.PLAYLIST -> preset.targetToken == source.name.lowercase()
+        ConversionMode.PALETTE -> when (source) {
+            SourceFormat.PAL_GPL -> preset.targetToken == "gpl"
+            SourceFormat.PAL_RIFF -> preset.targetToken == "pal"
+            SourceFormat.PAL_ACT -> preset.targetToken == "act"
+            else -> false
+        }
+        ConversionMode.EBOOK -> preset.targetToken == source.name.lowercase() ||
+            (source == SourceFormat.MARKDOWN && preset.targetToken == "md")
         else -> false
     }
 
@@ -223,7 +251,44 @@ object TargetCatalog {
             TargetPreset("svg_png", "PNG 高清图", "SVG 渲染为高清 PNG", ConversionMode.VECTOR, "png", "svg png 矢量转位图 图标渲染", "按指定宽度渲染矢量图"),
             TargetPreset("svg_pdf", "矢量 PDF", "SVG 转矢量 PDF", ConversionMode.VECTOR, "pdf", "svg pdf 矢量图转pdf 矢量pdf", "保留矢量线条的 PDF 文档"),
             TargetPreset("svg_svgz", "SVGZ", "SVG 压缩为 SVGZ", ConversionMode.VECTOR, "svgz", "svg svgz 压缩矢量", "GZip 压缩 SVG 文件"),
-            TargetPreset("svgz_svg", "SVG", "SVGZ 解压为 SVG", ConversionMode.VECTOR, "svg", "svgz svg 解压矢量", "还原 SVGZ 为普通 SVG 文本")
+            TargetPreset("svgz_svg", "SVG", "SVGZ 解压为 SVG", ConversionMode.VECTOR, "svg", "svgz svg 解压矢量", "还原 SVGZ 为普通 SVG 文本"),
+            TargetPreset("subtitle_smi", "SAMI", "字幕转 SAMI (.smi)", ConversionMode.SUBTITLE, "smi", "smi sami 字幕 韩语字幕", "SAMI 文本字幕"),
+            TargetPreset("subtitle_ttml", "TTML", "字幕转 TTML (.ttml)", ConversionMode.SUBTITLE, "ttml", "ttml dfxp 字幕 xml字幕", "TTML XML 字幕"),
+
+            TargetPreset("ebook_epub", "EPUB", "电子书/文本合成 EPUB", ConversionMode.EBOOK, "epub", "epub 电子书 epub生成 txt转epub mobi fb2", "标准 EPUB 电子书",
+                sourceWhitelist = setOf(SourceFormat.EPUB, SourceFormat.FB2, SourceFormat.MOBI, SourceFormat.TXT, SourceFormat.MARKDOWN, SourceFormat.HTML)),
+            TargetPreset("ebook_txt", "TXT", "电子书提取 TXT 文本", ConversionMode.EBOOK, "txt", "epub fb2 mobi txt 电子书提取 小说", "按章节提取纯文本",
+                sourceWhitelist = setOf(SourceFormat.EPUB, SourceFormat.FB2, SourceFormat.MOBI, SourceFormat.TXT, SourceFormat.MARKDOWN, SourceFormat.HTML)),
+            TargetPreset("ebook_html", "HTML", "电子书转 HTML 网页", ConversionMode.EBOOK, "html", "epub fb2 mobi html 网页电子书", "带章节排版的 HTML",
+                sourceWhitelist = setOf(SourceFormat.EPUB, SourceFormat.FB2, SourceFormat.MOBI, SourceFormat.TXT, SourceFormat.MARKDOWN, SourceFormat.HTML)),
+            TargetPreset("ebook_md", "Markdown", "电子书转 Markdown", ConversionMode.EBOOK, "md", "epub fb2 mobi markdown md 笔记", "带标题层级的 Markdown",
+                sourceWhitelist = setOf(SourceFormat.EPUB, SourceFormat.FB2, SourceFormat.MOBI, SourceFormat.TXT, SourceFormat.MARKDOWN, SourceFormat.HTML)),
+            TargetPreset("cbz_pdf", "PDF", "漫画 CBZ 转 PDF", ConversionMode.CBZ_TO_PDF, "pdf", "cbz 漫画转pdf cbz pdf 漫画", "漫画页按序合成 PDF", sourceWhitelist = setOf(SourceFormat.CBZ, SourceFormat.ZIP)),
+            TargetPreset("pdf_cbz", "CBZ", "PDF 转漫画 CBZ", ConversionMode.PDF_TO_CBZ, "cbz", "pdf cbz 漫画 cbz压缩包", "PDF 页面打包为 CBZ", sourceWhitelist = setOf(SourceFormat.PDF)),
+            TargetPreset("pdf_merge", "合并 PDF", "合并多个 PDF", ConversionMode.PDF_MERGE, "pdf", "pdf合并 合并pdf merge 拼接pdf", "保留原页面矢量质量", combineInputs = true, sourceWhitelist = setOf(SourceFormat.PDF)),
+            TargetPreset("pdf_extract", "提取页", "PDF 按页码范围提取", ConversionMode.PDF_EXTRACT, "pdf", "pdf拆分 提取页面 删页 页码范围 pdf提取", "只保留指定页，清晰不失真", sourceWhitelist = setOf(SourceFormat.PDF)),
+            TargetPreset("pack_zip", "打包 ZIP", "打包为 ZIP 压缩包", ConversionMode.ARCHIVE_PACK, "zip", "打包 zip 压缩包 压缩文件", "任意文件打包 ZIP", combineInputs = true),
+            TargetPreset("pack_7z", "打包 7Z", "打包为 7Z 压缩包", ConversionMode.ARCHIVE_PACK, "7z", "打包 7z 压缩包 7zip", "LZMA2 高压缩比", combineInputs = true),
+            TargetPreset("pack_tar", "打包 TAR", "打包为 TAR 归档", ConversionMode.ARCHIVE_PACK, "tar", "tar 打包 归档", "不压缩仅归档", combineInputs = true),
+            TargetPreset("pack_targz", "打包 TAR.GZ", "打包为 TAR.GZ 压缩包", ConversionMode.ARCHIVE_PACK, "tar.gz", "tar.gz tgz 打包 压缩 linux", "TAR + GZip 压缩", combineInputs = true),
+            TargetPreset("archive_extract", "解压", "解压压缩包", ConversionMode.ARCHIVE_EXTRACT, "extract", "解压 zip 7z rar tar gz tgz 解压缩", "ZIP / 7Z / RAR / TAR / GZ 解压"),
+            TargetPreset("palette_gpl", "GPL 色板", "调色板转 GIMP GPL", ConversionMode.PALETTE, "gpl", "gpl gimp 调色板 色板", "GIMP 调色板文本", sourceWhitelist = setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)),
+            TargetPreset("palette_pal", "PAL 色板", "调色板转 Windows PAL", ConversionMode.PALETTE, "pal", "pal riff jasc 调色板 色板", "RIFF PAL 二进制色板", sourceWhitelist = setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)),
+            TargetPreset("palette_act", "ACT 色表", "调色板转 Adobe ACT", ConversionMode.PALETTE, "act", "act adobe 色表 photoshop 调色板", "Adobe ACT（最多 256 色）", sourceWhitelist = setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)),
+            TargetPreset("palette_hex", "HEX 列表", "调色板转 HEX 列表", ConversionMode.PALETTE, "hex", "hex 颜色代码 色值 txt 色卡", "#RRGGBB 列表文本", sourceWhitelist = setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)),
+            TargetPreset("palette_json", "JSON 色值", "调色板转 JSON", ConversionMode.PALETTE, "json", "json 调色板 色值 颜色", "颜色数组 JSON", sourceWhitelist = setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)),
+            TargetPreset("palette_swatch", "色卡 PNG", "生成调色板色卡图片", ConversionMode.PALETTE, "swatch", "色卡 色板图片 色块 png swatch", "生成彩色色卡图片存相册", sourceWhitelist = setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)),
+            TargetPreset("playlist_m3u", "M3U", "播放列表转 M3U", ConversionMode.PLAYLIST, "m3u", "m3u m3u8 播放列表 playlist", "UTF-8 M3U", sourceWhitelist = setOf(SourceFormat.M3U, SourceFormat.PLS, SourceFormat.XSPF)),
+            TargetPreset("playlist_pls", "PLS", "播放列表转 PLS", ConversionMode.PLAYLIST, "pls", "pls 播放列表 playlist", "INI 结构 PLS 列表", sourceWhitelist = setOf(SourceFormat.M3U, SourceFormat.PLS, SourceFormat.XSPF)),
+            TargetPreset("playlist_xspf", "XSPF", "播放列表转 XSPF", ConversionMode.PLAYLIST, "xspf", "xspf xml 播放列表", "XML 标准播放列表", sourceWhitelist = setOf(SourceFormat.M3U, SourceFormat.PLS, SourceFormat.XSPF)),
+            TargetPreset("md_html", "HTML", "Markdown 转 HTML", ConversionMode.MARKUP_DATA, "html", "markdown md 转html 网页", "带基础样式的 HTML 文档", sourceWhitelist = setOf(SourceFormat.MARKDOWN)),
+            TargetPreset("md_txt", "纯文本", "Markdown 转纯文本", ConversionMode.MARKUP_DATA, "txt", "markdown md 纯文本 去标记", "去除 Markdown 标记", sourceWhitelist = setOf(SourceFormat.MARKDOWN)),
+            TargetPreset("html_md", "Markdown", "HTML 网页转 Markdown", ConversionMode.MARKUP_DATA, "md", "html htm 网页转markdown md 提取正文", "保留标题/链接/列表", sourceWhitelist = setOf(SourceFormat.HTML)),
+            TargetPreset("html_txt", "纯文本", "HTML 网页提取纯文本", ConversionMode.MARKUP_DATA, "txt", "html htm 网页提取文字 去标签", "去除脚本样式与标签", sourceWhitelist = setOf(SourceFormat.HTML)),
+            TargetPreset("csv_json", "JSON", "CSV 表格转 JSON", ConversionMode.MARKUP_DATA, "json", "csv json 表格转json 数据", "表头作为字段名的对象数组", sourceWhitelist = setOf(SourceFormat.CSV, SourceFormat.TSV)),
+            TargetPreset("json_csv", "CSV", "JSON 数据转 CSV 表格", ConversionMode.MARKUP_DATA, "csv", "json csv 表格 转换 excel", "对象数组展开成表格列", sourceWhitelist = setOf(SourceFormat.JSON)),
+            TargetPreset("json_yaml", "YAML", "JSON 转 YAML", ConversionMode.MARKUP_DATA, "yaml", "json yaml yml 配置转换", "结构化 YAML 输出", sourceWhitelist = setOf(SourceFormat.JSON)),
+            TargetPreset("yaml_json", "JSON", "YAML 转 JSON", ConversionMode.MARKUP_DATA, "json", "yaml yml json 配置转换", "安全解析并转 JSON", sourceWhitelist = setOf(SourceFormat.YAML))
         )
 
         return list.distinctBy { it.id }

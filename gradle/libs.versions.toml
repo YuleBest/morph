@@ -12,6 +12,13 @@ junit = "4.13.2"
 exifInterface = "1.4.2"
 documentfile = "1.1.0"
 androidSvg = "1.4"
+pdfboxAndroid = "2.0.27.0"
+commonsCompress = "1.21"
+xz = "1.10"
+junrar = "7.5.5"
+commonmark = "0.33.0"
+jsoup = "1.24.1"
+snakeyaml = "2.7"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -37,6 +44,13 @@ miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav-android", version.ref = 
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifInterface" }
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 androidsvg = { group = "com.caverock", name = "androidsvg-aar", version.ref = "androidSvg" }
+pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
+xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
+junrar = { group = "com.github.junrar", name = "junrar", version.ref = "junrar" }
+commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
+jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
+snakeyaml = { group = "org.yaml", name = "snakeyaml", version.ref = "snakeyaml" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

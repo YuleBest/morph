@@ -6,7 +6,9 @@ enum class SubtitleFormat(val extension: String, val label: String, val mimeType
     SRT("srt", "SRT 字幕", "text/plain"),
     VTT("vtt", "WebVTT 字幕", "text/vtt"),
     ASS("ass", "ASS 字幕", "text/plain"),
-    LRC("lrc", "LRC 歌词", "text/plain")
+    LRC("lrc", "LRC 歌词", "text/plain"),
+    SMI("smi", "SAMI 字幕 (.smi)", "text/plain"),
+    TTML("ttml", "TTML 字幕 (.ttml)", "text/plain")
 }
 
 data class SubtitleCue(
@@ -24,6 +26,8 @@ object SubtitleCodec {
         "vtt" -> SubtitleFormat.VTT
         "ass" -> SubtitleFormat.ASS
         "lrc" -> SubtitleFormat.LRC
+        "smi" -> SubtitleFormat.SMI
+        "ttml" -> SubtitleFormat.TTML
         else -> SubtitleFormat.SRT
     }
 
@@ -31,6 +35,10 @@ object SubtitleCodec {
         val head = text.take(8192)
         return when {
             head.trimStart().startsWith("WEBVTT") -> SubtitleFormat.VTT
+            head.contains("<SAMI", ignoreCase = true) || Regex("""<SYNC\b[^>]*Start\s*=""", RegexOption.IGNORE_CASE).containsMatchIn(head) ->
+                SubtitleFormat.SMI
+            head.contains("http://www.w3.org/ns/ttml") || (head.trimStart().startsWith("<tt") && head.contains("begin=")) ->
+                SubtitleFormat.TTML
             head.contains("[Script Info]") || head.contains("[V4+ Styles]") || Regex("(?m)^Dialogue:").containsMatchIn(head) ->
                 SubtitleFormat.ASS
             Regex("""(?m)^\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->""").containsMatchIn(head) -> SubtitleFormat.SRT
@@ -39,6 +47,8 @@ object SubtitleCodec {
                 "vtt" -> SubtitleFormat.VTT
                 "ass", "ssa" -> SubtitleFormat.ASS
                 "lrc" -> SubtitleFormat.LRC
+                "smi" -> SubtitleFormat.SMI
+                "ttml", "xml" -> if (head.contains("<p ") && head.contains("begin=")) SubtitleFormat.TTML else SubtitleFormat.SRT
                 else -> SubtitleFormat.SRT
             }
         }
@@ -50,6 +60,8 @@ object SubtitleCodec {
             SubtitleFormat.SRT, SubtitleFormat.VTT -> parseArrowCues(normalized)
             SubtitleFormat.ASS -> parseAss(normalized)
             SubtitleFormat.LRC -> parseLrc(normalized)
+            SubtitleFormat.SMI -> parseSmi(normalized)
+            SubtitleFormat.TTML -> parseTtml(normalized)
         }
     }
 
@@ -59,6 +71,8 @@ object SubtitleCodec {
             SubtitleFormat.VTT -> "WEBVTT\n\n" + serializeBody(cues, SubtitleFormat.VTT, stripTags)
             SubtitleFormat.ASS -> serializeAss(cues, stripTags)
             SubtitleFormat.LRC -> serializeLrc(cues, stripTags)
+            SubtitleFormat.SMI -> serializeSmi(cues, stripTags)
+            SubtitleFormat.TTML -> serializeTtml(cues, stripTags)
         }
 
     fun cleanText(text: String, stripTags: Boolean): String {
@@ -256,4 +270,168 @@ object SubtitleCodec {
         val millis = safe % 1000L
         return String.format(Locale.US, "%02d:%02d:%02d$decimalSeparator%03d", h, m, s, millis)
     }
+
+    // ------------------------------------------------------------------
+    // SAMI (.smi)
+    // ------------------------------------------------------------------
+
+    private val smiSyncRegex = Regex(
+        """<SYNC\b[^>]*?Start\s*=\s*"?(\d+)"?[^>]*>(.*?)(?=<SYNC\b|</BODY>|\z)""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    private fun parseSmi(text: String): List<SubtitleCue> {
+        data class Block(val start: Long, val text: String)
+        val blocks = smiSyncRegex.findAll(text).map { match ->
+            val start = match.groupValues[1].toLongOrNull() ?: 0L
+            val rawBody = match.groupValues[2]
+            Block(start, cleanSmiBody(rawBody))
+        }.toList().sortedBy { it.start }
+
+        return blocks.mapIndexedNotNull { index, block ->
+            if (block.text.isBlank()) return@mapIndexedNotNull null
+            val nextStart = blocks.getOrNull(index + 1)?.start
+            val end = if (nextStart != null && nextStart > block.start) nextStart else block.start + 3000L
+            SubtitleCue(block.start, end, block.text)
+        }
+    }
+
+    private fun cleanSmiBody(raw: String): String {
+        var s = raw.replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+        s = s.replace(htmlTagRegex, "")
+        s = s.replace("&nbsp;", " ", ignoreCase = true).replace("&#160;", " ")
+            .replace("&amp;", "&", ignoreCase = true).replace("&lt;", "<", ignoreCase = true)
+            .replace("&gt;", ">", ignoreCase = true).replace("&quot;", "\"", ignoreCase = true)
+        return s.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    private fun serializeSmi(cues: List<SubtitleCue>, stripTags: Boolean): String {
+        val sb = StringBuilder()
+        sb.append("<SAMI>\n<HEAD><STYLE TYPE=\"text/css\"><!--P { font-family: Sans-serif; font-size: 16pt; }--></STYLE></HEAD>\n<BODY>\n")
+        sb.append("<SYNC Start=0><P>&nbsp;</P>\n")
+        for (cue in cues) {
+            val body = escapeHtmlInline(cleanText(cue.text, stripTags).replace("\n", "<br>"))
+            sb.append("<SYNC Start=").append(cue.startMs).append("><P>").append(body).append("</P>\n")
+        }
+        val lastEnd = cues.maxOfOrNull { it.endMs } ?: 0L
+        sb.append("<SYNC Start=").append(lastEnd).append("><P>&nbsp;</P>\n</BODY>\n</SAMI>\n")
+        return sb.toString()
+    }
+
+    // ------------------------------------------------------------------
+    // TTML (.ttml / .xml)
+    // ------------------------------------------------------------------
+
+    private fun parseTtml(xmlText: String): List<SubtitleCue> {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        }
+        val doc = factory.newDocumentBuilder().parse(java.io.ByteArrayInputStream(xmlText.toByteArray(Charsets.UTF_8)))
+        val all = doc.getElementsByTagName("*")
+        data class Raw(val start: Long, val end: Long?, val text: String)
+        val rawList = mutableListOf<Raw>()
+        for (i in 0 until all.length) {
+            val el = all.item(i) as? org.w3c.dom.Element ?: continue
+            val name = (el.localName ?: el.nodeName).substringAfter(':')
+            if (name != "p") continue
+            val begin = parseTtmlTime(el.getAttribute("begin")) ?: continue
+            val explicitEnd = el.getAttribute("end").takeIf { it.isNotBlank() }?.let { parseTtmlTime(it) }
+            val dur = el.getAttribute("dur").takeIf { it.isNotBlank() }?.let { parseTtmlTime(it) }?.let { startMsDur -> startMsDur + begin }
+            val textSb = StringBuilder()
+            appendTtmlText(el, textSb)
+            val clean = textSb.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+            rawList.add(Raw(begin, explicitEnd ?: dur, clean))
+        }
+        val sorted = rawList.sortedBy { it.start }
+        return sorted.mapIndexedNotNull { index, r ->
+            if (r.text.isBlank()) return@mapIndexedNotNull null
+            val nextStart = sorted.getOrNull(index + 1)?.start
+            val end = r.end?.takeIf { it > r.start }
+                ?: nextStart?.takeIf { it > r.start }
+                ?: (r.start + 3000L)
+            SubtitleCue(r.start, end, r.text)
+        }
+    }
+
+    private fun appendTtmlText(node: org.w3c.dom.Node, sb: StringBuilder) {
+        when (node.nodeType) {
+            org.w3c.dom.Node.TEXT_NODE, org.w3c.dom.Node.CDATA_SECTION_NODE -> {
+                sb.append(node.nodeValue.orEmpty())
+                return
+            }
+        }
+        val name = (node.localName ?: node.nodeName).substringAfter(':')
+        if (name == "br") {
+            sb.append('\n')
+            return
+        }
+        val children = node.childNodes
+        for (i in 0 until children.length) {
+            val child = children.item(i)
+            if (child.nodeType == org.w3c.dom.Node.ELEMENT_NODE || child.nodeType == org.w3c.dom.Node.TEXT_NODE ||
+                child.nodeType == org.w3c.dom.Node.CDATA_SECTION_NODE
+            ) {
+                appendTtmlText(child, sb)
+            }
+        }
+        if (name == "span" || name == "p") sb.append(' ')
+    }
+
+    private fun serializeTtml(cues: List<SubtitleCue>, stripTags: Boolean): String {
+        val sb = StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        sb.append("<tt xmlns=\"http://www.w3.org/ns/ttml\" xml:lang=\"zh-CN\"><body><div>\n")
+        for (cue in cues) {
+            val body = cleanText(cue.text, stripTags).split('\n').joinToString("<br/>") { escapeXmlText(it) }
+            sb.append("<p begin=\"").append(formatTimestamp(cue.startMs, '.')).append("\" end=\"")
+                .append(formatTimestamp(cue.endMs, '.')).append("\">").append(body).append("</p>\n")
+        }
+        sb.append("</div></body></tt>\n")
+        return sb.toString()
+    }
+
+    private fun parseTtmlTime(raw: String): Long? {
+        val t = raw.trim()
+        if (t.isEmpty()) return null
+        return when {
+            t.endsWith("ms", ignoreCase = true) -> t.removeSuffix("ms").trim().toDoubleOrNull()?.toLong()
+            t.endsWith("s", ignoreCase = true) -> (t.dropLast(1).trim().toDoubleOrNull()?.let { it * 1000.0 })?.toLong()
+            t.endsWith("m", ignoreCase = true) -> (t.dropLast(1).trim().toDoubleOrNull()?.let { it * 60_000.0 })?.toLong()
+            t.contains(':') -> {
+                val parts = t.split(':')
+                when (parts.size) {
+                    3 -> {
+                        val h = parts[0].toLongOrNull() ?: return null
+                        val m = parts[1].toLongOrNull() ?: return null
+                        val secPart = parts[2]
+                        val s = secPart.substringBefore('.', "").substringBefore(',', "").toLongOrNull() ?: return null
+                        val fracDigits = when {
+                            secPart.contains('.') -> secPart.substringAfter('.').filter { it.isDigit() }
+                            secPart.contains(',') -> secPart.substringAfter(',').filter { it.isDigit() }
+                            else -> ""
+                        }
+                        val ms = fracDigits.padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+                        h * 3_600_000L + m * 60_000L + s * 1000L + ms
+                    }
+                    2 -> {
+                        val m = parts[0].toLongOrNull() ?: return null
+                        val secPart = parts[1]
+                        val s = secPart.substringBefore('.', "").toLongOrNull() ?: return null
+                        val fracDigits = secPart.substringAfter('.', "").filter { it.isDigit() }
+                        val ms = fracDigits.padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+                        m * 60_000L + s * 1000L + ms
+                    }
+                    else -> null
+                }
+            }
+            else -> t.toDoubleOrNull()?.let { (it * 1000.0).toLong() }
+        }
+    }
+
+    private fun escapeHtmlInline(text: String): String =
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    private fun escapeXmlText(text: String): String =
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }

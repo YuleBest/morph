@@ -63,7 +63,6 @@ fun SettingsScreen(
 
     MorphPageScaffold(
         title = "设置",
-        subtitle = "外观、模糊与转换偏好",
         outerPadding = outerPadding,
         ambientBackground = ambientBackground
     ) {
@@ -117,17 +116,13 @@ fun SettingsScreen(
             ) {
                 SwitchPreference(
                     title = "背景毛玻璃",
-                    summary = if (shaderSupported) {
-                        "启用 HyperOS 4 玻璃折射与模糊材质"
-                    } else {
-                        "当前系统低于 Android 13，自动使用降级材质（API 33+ 支持）"
-                    },
+                    summary = if (shaderSupported) "Android 13+ 玻璃模糊材质" else "需 Android 13+，当前已降级",
                     checked = backgroundBlurEnabled,
                     onCheckedChange = { SettingsRepository.setBackgroundBlurEnabled(it) }
                 )
                 SwitchPreference(
                     title = "环境渐变底纹",
-                    summary = "在页面底部绘制柔和渐变，让毛玻璃折射更有层次",
+                    summary = "默认关闭",
                     checked = ambientBackground,
                     onCheckedChange = onAmbientBackgroundChange
                 )
@@ -145,7 +140,7 @@ fun SettingsScreen(
                 val concurrencyValues = listOf(1, 2, 3, 4)
                 MorphDropdown(
                     title = "最大并发任务数",
-                    summary = "同时进行的 FFmpeg 子进程数量，多核设备可调高",
+                    summary = "同时处理的任务数",
                     items = listOf("1 个（省电稳妥）", "2 个（推荐）", "3 个", "4 个（高性能设备）"),
                     selectedIndex = (taskConcurrency - 1).coerceIn(0, 3),
                     onSelectedIndexChange = { index ->
@@ -155,7 +150,7 @@ fun SettingsScreen(
                 ArrowPreference(
                     title = "输出目录",
                     summary = if (outputTreeUri.isNullOrBlank()) {
-                        "默认：按类型自动保存到 Music / Pictures / Download 下的 Morph 目录"
+                        "自动分类（Music / Pictures / Download）"
                     } else {
                         "自定义目录：" + (Uri.parse(outputTreeUri).lastPathSegment ?: outputTreeUri.orEmpty())
                     },
@@ -188,7 +183,7 @@ fun SettingsScreen(
                 )
                 BasicComponent(
                     title = "开源许可",
-                    summary = "Morph: MITNC-1.0 · FFmpeg: LGPL-2.1+ · Miuix: Apache-2.0"
+                    summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · 其他见开源声明"
                 )
             }
         }

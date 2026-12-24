@@ -3,6 +3,7 @@ package com.yule.morph.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,10 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.yule.morph.job.ConversionMode
 import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
+import com.yule.morph.job.formatFilterTag
 import com.yule.morph.ui.components.MorphPageScaffold
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -54,20 +58,29 @@ fun TasksScreen(
 ) {
     val context = LocalContext.current
     val tasks by TaskQueueRepository.tasks.collectAsState()
-    var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
+    var statusFilter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
+    var selectedFormatTag by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val availableFormatTags = tasks.map { it.formatFilterTag() }.distinct().sorted()
+    LaunchedEffect(availableFormatTags) {
+        if (selectedFormatTag != null && selectedFormatTag !in availableFormatTags) {
+            selectedFormatTag = null
+        }
+    }
+    val effectiveFormatTag = selectedFormatTag?.takeIf { it in availableFormatTags }
 
     val visibleTasks = tasks.filter { task ->
-        when (filter) {
+        val statusMatch = when (statusFilter) {
             TaskFilter.ALL -> true
             TaskFilter.ACTIVE -> task.isActive
             TaskFilter.DONE -> task.status == JobStatus.SUCCEEDED
             TaskFilter.FAILED -> task.status == JobStatus.FAILED || task.status == JobStatus.CANCELLED
         }
+        statusMatch && (effectiveFormatTag == null || task.formatFilterTag() == effectiveFormatTag)
     }
 
     MorphPageScaffold(
         title = "任务",
-        subtitle = "后台队列与历史记录",
         outerPadding = outerPadding,
         ambientBackground = ambientBackground,
         actions = {
@@ -83,30 +96,49 @@ fun TasksScreen(
             }
         }
     ) {
-        item(key = "filter-row") {
+        item(key = "status-filter") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TaskFilter.entries.forEach { option ->
-                    val selected = filter == option
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                else MiuixTheme.colorScheme.surfaceContainer
-                            )
-                            .clickable { filter = option }
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = option.label,
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    SmallPill(
+                        text = option.label,
+                        selected = statusFilter == option,
+                        onClick = { statusFilter = option }
+                    )
+                }
+            }
+        }
+
+        if (tasks.isNotEmpty()) {
+            item(key = "format-filter") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "格式",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
+                    SmallPill(
+                        text = "全部",
+                        selected = effectiveFormatTag == null,
+                        onClick = { selectedFormatTag = null }
+                    )
+                    availableFormatTags.forEach { tag ->
+                        SmallPill(
+                            text = tag,
+                            selected = effectiveFormatTag == tag,
+                            onClick = { selectedFormatTag = if (selectedFormatTag == tag) null else tag }
                         )
                     }
                 }
@@ -119,20 +151,14 @@ fun TasksScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 12.dp),
-                    insideMargin = PaddingValues(28.dp)
+                    insideMargin = PaddingValues(24.dp)
                 ) {
                     Text(
-                        text = "暂无相关任务",
+                        text = if (tasks.isEmpty()) "暂无任务" else "没有符合筛选条件的任务",
                         modifier = Modifier.fillMaxWidth(),
-                        style = MiuixTheme.textStyles.title4,
+                        style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "在「转换」页选择音频或图片后即可加入后台转换队列，支持取消、重试与打开结果文件。",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
             }
@@ -159,6 +185,31 @@ fun TasksScreen(
 }
 
 @Composable
+private fun SmallPill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
+                else MiuixTheme.colorScheme.surfaceContainer
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+        )
+    }
+}
+
+@Composable
 private fun TaskCard(
     task: ConversionTask,
     modifier: Modifier = Modifier,
@@ -179,24 +230,11 @@ private fun TaskCard(
         JobStatus.FAILED -> "失败"
         JobStatus.CANCELLED -> "已取消"
     }
-    val targetLabel = when (task.mode) {
-        com.yule.morph.job.ConversionMode.AUDIO -> task.audioParams?.format?.label ?: "音频"
-        com.yule.morph.job.ConversionMode.IMAGE -> task.imageParams?.format?.label ?: "图片"
-        com.yule.morph.job.ConversionMode.GIF_TO_WEBP -> "动态 WebP"
-        com.yule.morph.job.ConversionMode.GIF_TO_FRAMES -> "PNG/ZIP 序列"
-        com.yule.morph.job.ConversionMode.IMAGES_TO_GIF -> "GIF 动图"
-        com.yule.morph.job.ConversionMode.VIDEO_TO_GIF -> "GIF 动图"
-        com.yule.morph.job.ConversionMode.VIDEO_TO_FRAMES -> "抽帧 ZIP"
-        com.yule.morph.job.ConversionMode.GIF_TO_APNG -> "APNG 动图"
-        com.yule.morph.job.ConversionMode.APNG_TO_GIF -> "GIF 动图"
-        com.yule.morph.job.ConversionMode.IMAGES_TO_APNG -> "APNG 动图"
-        com.yule.morph.job.ConversionMode.IMAGES_TO_PDF -> "PDF 文档"
-        com.yule.morph.job.ConversionMode.PDF_TO_IMAGES -> if (task.targetToken == "jpg") "JPG 图片" else "PNG 图片"
-        com.yule.morph.job.ConversionMode.SUBTITLE -> (task.targetToken ?: "srt").uppercase()
-        com.yule.morph.job.ConversionMode.XLSX_TO_CSV -> "CSV 表格"
-        com.yule.morph.job.ConversionMode.CSV_TO_XLSX -> "XLSX 表格"
-        com.yule.morph.job.ConversionMode.DOCX_TO_TEXT -> if (task.targetToken == "md") "Markdown" else "TXT 文本"
-        com.yule.morph.job.ConversionMode.VECTOR -> (task.targetToken ?: "png").uppercase()
+    val tag = task.formatFilterTag()
+    val shortLabel = when (task.mode) {
+        ConversionMode.AUDIO -> task.audioParams?.format?.label ?: "音频"
+        ConversionMode.IMAGE -> task.imageParams?.format?.label ?: "图片"
+        else -> tag
     }
 
     Card(
@@ -214,7 +252,7 @@ private fun TaskCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${task.mode.label} → $targetLabel",
+                    text = "${task.mode.label} · $shortLabel",
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
@@ -249,7 +287,7 @@ private fun TaskCard(
         if (!task.outputDisplayPath.isNullOrBlank() && task.status == JobStatus.SUCCEEDED) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = task.outputDisplayPath + (task.outputSizeBytes?.let { "（${FileActions.formatBytes(it)}）" } ?: ""),
+                text = task.outputDisplayPath + (task.outputSizeBytes?.takeIf { task.mode != ConversionMode.ARCHIVE_EXTRACT }?.let { "（${FileActions.formatBytes(it)}）" } ?: ""),
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
@@ -266,7 +304,7 @@ private fun TaskCard(
                 task.status == JobStatus.SUCCEEDED -> {
                     SmallActionButton(text = "打开", primary = true, onClick = onOpen)
                     SmallActionButton(text = "分享", onClick = onShare)
-                    SmallActionButton(text = "移除记录", onClick = { TaskQueueRepository.removeTask(task.id) })
+                    SmallActionButton(text = "移除", onClick = { TaskQueueRepository.removeTask(task.id) })
                 }
             }
         }

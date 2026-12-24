@@ -56,9 +56,27 @@ object FileActions {
             "flac" -> "audio/flac"
             "opus" -> "audio/opus"
             "ogg" -> "audio/ogg"
-            "m4a" -> "audio/mp4"
+            "m4a", "alac" -> "audio/mp4"
             "tif", "tiff" -> "image/tiff"
             "ico" -> "image/x-icon"
+            "icns" -> "image/icns"
+            "qoi" -> "image/qoi"
+            "tga" -> "image/x-targa"
+            "pcx" -> "image/x-pcx"
+            "epub" -> "application/epub+zip"
+            "cbz" -> "application/vnd.comicbook+zip"
+            "7z" -> "application/x-7z-compressed"
+            "tar" -> "application/x-tar"
+            "gz" -> "application/gzip"
+            "txt", "srt", "ass", "smi" -> "text/plain"
+            "vtt" -> "text/vtt"
+            "md" -> "text/markdown"
+            "html", "htm" -> "text/html"
+            "json" -> "application/json"
+            "yaml", "yml" -> "text/yaml"
+            "csv" -> "text/csv"
+            "svg" -> "image/svg+xml"
+            "svgz" -> "image/svg+xml"
             else -> "*/*"
         }
     }
@@ -114,15 +132,43 @@ object FileActions {
             ConversionMode.AUDIO -> task.audioParams?.format?.mimeType ?: "audio/*"
             ConversionMode.IMAGE -> task.imageParams?.format?.mimeType ?: "image/*"
             ConversionMode.IMAGES_TO_PDF -> "application/pdf"
-            ConversionMode.PDF_TO_IMAGES -> if (task.targetToken == "jpg" || task.pdfParams?.jpgOutput == true) "image/jpeg" else "image/png"
+            ConversionMode.PDF_TO_IMAGES -> if (task.pdfParams?.saveAsZip != false) "application/zip" else (if (task.targetToken == "jpg" || task.pdfParams?.jpgOutput == true) "image/jpeg" else "image/png")
             ConversionMode.SUBTITLE -> "text/plain"
-            ConversionMode.XLSX_TO_CSV -> "text/csv"
+            ConversionMode.XLSX_TO_CSV -> if (task.outputDisplayPath?.endsWith(".zip") == true) "application/zip" else "text/csv"
             ConversionMode.CSV_TO_XLSX -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             ConversionMode.DOCX_TO_TEXT -> "text/plain"
             ConversionMode.VECTOR -> when (task.targetToken) {
                 "png" -> "image/png"
                 "pdf" -> "application/pdf"
                 else -> "image/svg+xml"
+            }
+            ConversionMode.EBOOK -> when (task.targetToken) {
+                "epub" -> "application/epub+zip"
+                "html" -> "text/html"
+                "md" -> "text/markdown"
+                else -> "text/plain"
+            }
+            ConversionMode.CBZ_TO_PDF, ConversionMode.PDF_MERGE, ConversionMode.PDF_EXTRACT -> "application/pdf"
+            ConversionMode.PDF_TO_CBZ -> "application/vnd.comicbook+zip"
+            ConversionMode.ARCHIVE_PACK -> when (task.targetToken) {
+                "7z" -> "application/x-7z-compressed"
+                "tar" -> "application/x-tar"
+                "tar.gz" -> "application/gzip"
+                else -> "application/zip"
+            }
+            ConversionMode.ARCHIVE_EXTRACT -> task.outputDisplayPath?.let { guessMimeFromName(it.substringAfterLast('/')) } ?: "*/*"
+            ConversionMode.PALETTE -> when (task.targetToken) {
+                "swatch" -> "image/png"
+                "json" -> "application/json"
+                else -> "text/plain"
+            }
+            ConversionMode.PLAYLIST -> "text/plain"
+            ConversionMode.MARKUP_DATA -> when (task.targetToken) {
+                "html" -> "text/html"
+                "json" -> "application/json"
+                "csv" -> "text/csv"
+                "yaml" -> "text/yaml"
+                else -> "text/plain"
             }
         }
     }

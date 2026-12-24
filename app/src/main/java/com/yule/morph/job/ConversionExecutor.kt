@@ -44,6 +44,16 @@ object ConversionExecutor {
                 ConversionMode.CSV_TO_XLSX -> ExtendedExecutors.runCsvToXlsx(context, task, workDir, customTreeUri, onProgress)
                 ConversionMode.DOCX_TO_TEXT -> ExtendedExecutors.runDocxToText(context, task, workDir, customTreeUri, onProgress)
                 ConversionMode.VECTOR -> ExtendedExecutors.runVector(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.EBOOK -> BatchTwoExecutors.runEbook(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.CBZ_TO_PDF -> BatchTwoExecutors.runCbzToPdf(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.PDF_TO_CBZ -> BatchTwoExecutors.runPdfToCbz(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.PDF_MERGE -> BatchTwoExecutors.runPdfMerge(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.PDF_EXTRACT -> BatchTwoExecutors.runPdfExtract(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.ARCHIVE_PACK -> BatchTwoExecutors.runArchivePack(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.ARCHIVE_EXTRACT -> BatchTwoExecutors.runArchiveExtract(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.PALETTE -> BatchTwoExecutors.runPalette(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.PLAYLIST -> BatchTwoExecutors.runPlaylist(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.MARKUP_DATA -> BatchTwoExecutors.runMarkupData(context, task, workDir, customTreeUri, onProgress)
             }
         } finally {
             JobWorkspace.deleteRecursively(workDir)

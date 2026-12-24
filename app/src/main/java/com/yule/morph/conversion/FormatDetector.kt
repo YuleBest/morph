@@ -21,6 +21,7 @@ enum class FormatFamily {
     SUBTITLE,
     SVG,
     ARCHIVE,
+    PALETTE,
     TEXT,
     UNKNOWN
 }
@@ -91,11 +92,25 @@ enum class SourceFormat(val label: String, val family: FormatFamily, val extensi
     VTT("WebVTT 字幕", FormatFamily.SUBTITLE, setOf("vtt")),
     ASS("ASS/SSA 字幕", FormatFamily.SUBTITLE, setOf("ass", "ssa")),
     LRC("LRC 歌词", FormatFamily.SUBTITLE, setOf("lrc")),
+    SMI("SAMI 字幕 (.smi)", FormatFamily.SUBTITLE, setOf("smi")),
+    TTML("TTML 字幕 (.ttml)", FormatFamily.SUBTITLE, setOf("ttml")),
+
+    FB2("FB2 电子书", FormatFamily.OFFICE, setOf("fb2")),
+    MOBI("MOBI 电子书", FormatFamily.OFFICE, setOf("mobi", "azw", "prc")),
+
+    M3U("M3U 播放列表", FormatFamily.TEXT, setOf("m3u", "m3u8")),
+    PLS("PLS 播放列表", FormatFamily.TEXT, setOf("pls")),
+    XSPF("XSPF 播放列表", FormatFamily.TEXT, setOf("xspf")),
+
+    PAL_GPL("GIMP 调色板", FormatFamily.PALETTE, setOf("gpl")),
+    PAL_RIFF("PAL 调色板", FormatFamily.PALETTE, setOf("pal")),
+    PAL_ACT("Adobe 色表 (.act)", FormatFamily.PALETTE, setOf("act")),
 
     SVG("SVG 矢量图", FormatFamily.SVG, setOf("svg")),
     SVGZ("SVGZ 压缩矢量图", FormatFamily.SVG, setOf("svgz")),
 
     ZIP("ZIP 压缩包", FormatFamily.ARCHIVE, setOf("zip")),
+    CBZ("CBZ 漫画压缩包", FormatFamily.ARCHIVE, setOf("cbz")),
     APK("APK 安卓安装包", FormatFamily.ARCHIVE, setOf("apk")),
     RAR("RAR 压缩包", FormatFamily.ARCHIVE, setOf("rar")),
     SEVEN_ZIP("7Z 压缩包", FormatFamily.ARCHIVE, setOf("7z")),
@@ -174,7 +189,7 @@ object FormatDetector {
         if (h.size >= 4 && h[0] == 'P'.code.toByte() && h[1] == 'K'.code.toByte() &&
             ((h[2].toInt() and 0xFF) == 3 || (h[2].toInt() and 0xFF) == 5 || (h[2].toInt() and 0xFF) == 7)
         ) {
-            return detectZipSubtype(h)
+            return detectZipSubtype(h, ext)
         }
 
         // OLE2 compound files (legacy .doc/.xls/.ppt)
@@ -186,6 +201,7 @@ object FormatDetector {
                 asciiAt(h, 8, "WAVE") -> return SourceFormat.WAV
                 asciiAt(h, 8, "AVI ") -> return SourceFormat.AVI
                 asciiAt(h, 8, "WEBP") -> return SourceFormat.WEBP
+                asciiAt(h, 8, "PAL ") -> return SourceFormat.PAL_RIFF
             }
         }
 
@@ -236,6 +252,13 @@ object FormatDetector {
             val b1 = h[1].toInt() and 0xFF
             if ((b1 and 0xF6) == 0xF0) return SourceFormat.AAC // ADTS layer=00
             if ((b1 and 0xE0) == 0xE0 && (b1 and 0x18) != 0x08) return SourceFormat.MP3
+        }
+
+        // PalmDB MOBI (type BOOK/TEXt at 60..63, creator MOBI/REAd at 64..67)
+        if (h.size >= 68 && (asciiAt(h, 60, "BOOK") || asciiAt(h, 60, "TEXt")) &&
+            (asciiAt(h, 64, "MOBI") || asciiAt(h, 64, "REAd"))
+        ) {
+            return SourceFormat.MOBI
         }
 
         // ASF GUID (WMA / WMV)
@@ -294,7 +317,17 @@ object FormatDetector {
             val trimmed = text.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
             val lower = trimmed.lowercase()
             when {
+                trimmed.startsWith("JASC-PAL") -> return SourceFormat.PAL_RIFF
+                trimmed.startsWith("GIMP Palette") -> return SourceFormat.PAL_GPL
+                lower.startsWith("#extm3u") || lower.contains("#extinf:") -> return SourceFormat.M3U
+                lower.startsWith("[playlist]") || Regex("(?m)^File1=", RegexOption.IGNORE_CASE).containsMatchIn(trimmed) ->
+                    return SourceFormat.PLS
                 lower.startsWith("webvtt") -> return SourceFormat.VTT
+                headContainsSmi(lower) -> return SourceFormat.SMI
+                lower.contains("http://www.w3.org/ns/ttml") || (lower.startsWith("<tt") && lower.contains("begin=")) ->
+                    return SourceFormat.TTML
+                lower.contains("<fictionbook") -> return SourceFormat.FB2
+                lower.startsWith("<playlist") || (lower.contains("<tracklist") && lower.contains("xspf")) -> return SourceFormat.XSPF
                 trimmed.contains("[Script Info]") || Regex("(?m)^Dialogue:").containsMatchIn(trimmed) -> return SourceFormat.ASS
                 srtTimestampRegex.containsMatchIn(trimmed) -> return SourceFormat.SRT
                 lrcTagRegex.containsMatchIn(trimmed) -> return SourceFormat.LRC
@@ -330,7 +363,7 @@ object FormatDetector {
         return null
     }
 
-    private fun detectZipSubtype(header: ByteArray): SourceFormat {
+    private fun detectZipSubtype(header: ByteArray, ext: String): SourceFormat {
         val names = mutableListOf<String>()
         var mimetypeText: String? = null
         try {
@@ -363,6 +396,7 @@ object FormatDetector {
             mimetype.contains("epub", ignoreCase = true) || names.any { it.startsWith("OEBPS/") || it.startsWith("OPS/") } -> SourceFormat.EPUB
             mimetype.contains("opendocument", ignoreCase = true) -> SourceFormat.ODF
             "AndroidManifest.xml" in names && names.any { it == "classes.dex" || it.startsWith("classes") } -> SourceFormat.APK
+            ext == "cbz" -> SourceFormat.CBZ
             else -> SourceFormat.ZIP
         }
     }
@@ -371,6 +405,9 @@ object FormatDetector {
         if (looksBinary(bytes)) return null
         return decodeTextWithFallback(bytes)
     }
+
+    private fun headContainsSmi(lowerText: String): Boolean =
+        lowerText.take(2048).let { it.contains("<sami") || (it.contains("<sync") && it.contains("start=")) }
 
     private fun containsSvgTag(lowerText: String): Boolean {
         val head = lowerText.take(4096)
