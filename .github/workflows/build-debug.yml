@@ -1,0 +1,89 @@
+name: "Build: Debug"
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "跳过单元测试（仅构建 Debug APK）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android licenses
+        run: |
+          SDKMGR="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMGR" ]; then
+            SDKMGR="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses > /dev/null || true
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not configured; using ephemeral debug keystore"
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          echo "Installed fixed debug keystore from secrets.DEBUG_KEYSTORE_BASE64"
+
+      - name: Unit tests and debug build
+        run: |
+          chmod +x ./gradlew
+          if [ "${{ inputs.skip_tests }}" = "true" ]; then
+            ./gradlew :app:assembleDebug -Pabi=arm64-v8a
+          else
+            ./gradlew :app:testDebugUnitTest :app:assembleDebug -Pabi=arm64-v8a
+          fi
+
+      - name: Rename and verify arm64-v8a APK
+        run: |
+          APK_DIR="app/build/outputs/apk/debug"
+          mv "$APK_DIR/app-debug.apk" "$APK_DIR/morph-arm64-v8a-debug.apk"
+          python3 - <<'PY'
+          import zipfile
+          path = "app/build/outputs/apk/debug/morph-arm64-v8a-debug.apk"
+          with zipfile.ZipFile(path) as z:
+              libs = [n for n in z.namelist() if n.startswith("lib/")]
+          assert all(n.startswith("lib/arm64-v8a/") for n in libs), f"混入其他 ABI 库: {libs[:10]}"
+          print(f"arm64-v8a 包 ABI 校验通过，原生库条目数: {len(libs)}")
+          PY
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: morph-debug-${{ github.sha }}-arm64-v8a
+          path: app/build/outputs/apk/debug/morph-arm64-v8a-debug.apk
+          if-no-files-found: error
+          retention-days: 14

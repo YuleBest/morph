@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="morph_bg_light">#FFF5F6FA</color>
+    <color name="morph_bg_dark">#FF101014</color>
+    <color name="ic_launcher_bg">#FF4F5DFF</color>
+</resources>
