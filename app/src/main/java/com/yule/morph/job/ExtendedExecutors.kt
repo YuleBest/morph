@@ -12,6 +12,8 @@ import com.yule.morph.storage.OutputCategory
 import com.yule.morph.storage.OutputCommitter
 import com.yule.morph.storage.SavedOutput
 import java.io.File
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
