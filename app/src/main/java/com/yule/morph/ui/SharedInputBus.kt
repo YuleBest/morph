@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 data class SharedPayload(
     val id: Long = System.currentTimeMillis(),
