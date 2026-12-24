@@ -256,7 +256,7 @@ object BatchThreeExecutors {
                 )
             }
             "fade_m4a" -> {
-                val durUs = runCatching { MediaProbe.audioDurationUsOfFile(staged) }.getOrDefault(0L)
+                val durUs: Long = runCatching { MediaProbe.audioDurationUsOfFile(staged) }.getOrNull() ?: 0L
                 val durSec = if (durUs > 0) durUs / 1_000_000.0 else 60.0
                 val p = task.audioToolParams ?: AudioToolParams()
                 val fadeIn = p.fadeInSec.coerceIn(0f, 60f)

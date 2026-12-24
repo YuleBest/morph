@@ -13,7 +13,7 @@ object QrCodec {
     fun generateQrPng(text: String, sizePx: Int = 768): ByteArray {
         require(text.isNotBlank()) { "二维码内容不能为空" }
         val size = sizePx.coerceIn(128, 2048)
-        val hints = mapOf<DecodeHintType, Any>(DecodeHintType.CHARACTER_SET to "UTF-8", DecodeHintType.MARGIN to 2)
+        val hints = mapOf<DecodeHintType, Any>(DecodeHintType.CHARACTER_SET to "UTF-8")
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, hints)
         val w = matrix.width
         val h = matrix.height

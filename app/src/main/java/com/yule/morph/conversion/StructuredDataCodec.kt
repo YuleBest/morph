@@ -219,7 +219,7 @@ object StructuredDataCodec {
     // ---------------------------------------------------------------------
 
     fun iniToJson(iniText: String): String {
-        val root = LinkedHashMap<String, Any>()
+        val root: MutableMap<String, Any> = LinkedHashMap()
         var current: MutableMap<String, Any> = root
         val lines = iniText.removePrefix("\uFEFF").lines()
         for (rawLine in lines) {
@@ -295,12 +295,12 @@ object StructuredDataCodec {
         return created
     }
 
-    private fun genericMapToJson(map: Map<String, Any>): JsonObject {
+    private fun genericMapToJson(map: Map<String, Any?>): JsonObject {
         val result = LinkedHashMap<String, JsonElement>()
         for ((key, value) in map) {
             result[key] = when (value) {
                 is Map<*, *> -> {
-                    val nested = LinkedHashMap<String, Any>()
+                    val nested = LinkedHashMap<String, Any?>()
                     for ((k, v) in value) nested[k as String] = v
                     genericMapToJson(nested)
                 }
@@ -376,7 +376,7 @@ object StructuredDataCodec {
 
     @Suppress("UNCHECKED_CAST")
     fun tomlToJson(tomlText: String): String {
-        val root = LinkedHashMap<String, Any>()
+        val root: MutableMap<String, Any> = LinkedHashMap()
         var current: MutableMap<String, Any> = root
         val lines = tomlText.removePrefix("\uFEFF").lines()
         var index = 0
@@ -907,7 +907,7 @@ private class TomlValueParser(private val text: String) {
             val path = parseTomlKeyPath(keyText)
             if (path.isEmpty()) throw IllegalArgumentException("Invalid key in TOML inline table")
             val value = parseValue()
-            var target = map
+            var target: MutableMap<String, Any> = map
             for (i in 0 until path.size - 1) {
                 target = tomlEnsureMap(target, path[i])
             }

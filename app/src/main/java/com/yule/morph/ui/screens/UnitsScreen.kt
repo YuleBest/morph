@@ -233,7 +233,7 @@ private fun LazyListScope.m3StandardUnitPanel(
             contentAlignment = Alignment.Center
         ) {
             FilledTonalButton(
-                onClick = { onPairChange(pair = toUnit.id to fromUnit.id) },
+                onClick = { onPairChange(toUnit.id to fromUnit.id) },
                 shape = RoundedCornerShape(22.dp)
             ) {
                 Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
