@@ -137,7 +137,7 @@ fun LongPressToolMenuRow(
             WindowListPopup(
                 show = menuOpen,
                 popupModifier = Modifier,
-                popupPositionProvider = ListPopupDefaults.contextMenuPositionProvider,
+                popupPositionProvider = ListPopupDefaults.ContextMenuPositionProvider,
                 alignment = PopupPositionProvider.Align.BottomStart,
                 enableWindowDim = false,
                 onDismissRequest = { menuOpen = false },
