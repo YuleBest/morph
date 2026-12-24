@@ -226,7 +226,7 @@ class BatchThreeCodecsTest {
 
         // Single-file XZ stream -> extract
         val xzFile = File(temp.root, "doc.txt.xz")
-        XZOutputStream(xzFile.outputStream()).use { xz -> xz.write(src.readBytes()) }
+        XZOutputStream(xzFile.outputStream(), org.tukaani.xz.LZMA2Options()).use { xz -> xz.write(src.readBytes()) }
         val outXz = temp.newFolder("b3out2")
         val extXz = ArchiveCodec.extract(xzFile, outXz)
         assertEquals(1, extXz.size)

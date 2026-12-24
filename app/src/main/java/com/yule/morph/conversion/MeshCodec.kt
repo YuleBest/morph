@@ -49,7 +49,6 @@ object MeshCodec {
 
     private fun parseStlAscii(text: String): Mesh {
         val rawVerts = mutableListOf<Vec3>()
-        val rawVerts = mutableListOf<Vec3>()
         for (line in text.lineSequence()) {
             val t = line.trim()
             if (t.startsWith("vertex ", ignoreCase = true)) {

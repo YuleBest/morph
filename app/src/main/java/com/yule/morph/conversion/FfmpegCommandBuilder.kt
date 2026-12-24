@@ -330,17 +330,15 @@ object FfmpegCommandBuilder {
     fun buildAudioConcat(binaryPath: String, concatListFile: String, outputPath: String, format: AudioOutputFormat): List<String> {
         val args = prefix(binaryPath)
         args += listOf("-f", "concat", "-safe", "0", "-i", concatListFile, "-vn", "-c:a", format.codecName)
-        format.effectiveBitrate?.let { args += listOf("-b:a", it) }
+        format.defaultBitrate?.let { args += listOf("-b:a", it) }
         format.containerName?.let { args += listOf("-f", it) }
         args += outputPath
         return args
     }
 
-    fun buildConcatWavListFile(wavPaths: List<String>): String = wavPaths.joinToString("
-") { p ->
+    fun buildConcatWavListFile(wavPaths: List<String>): String = wavPaths.joinToString("\n") { p ->
         "file '${escapeConcatPath(p)}'"
-    } + "
-"
+    } + "\n"
 
     internal fun atempoChain(speed: Float): String {
         var remaining = speed.coerceIn(0.25f, 4.0f)
@@ -375,7 +373,7 @@ object FfmpegCommandBuilder {
     fun buildAudioSpeed(binaryPath: String, inputPath: String, outputPath: String, format: AudioOutputFormat, speed: Float): List<String> {
         val args = prefix(binaryPath)
         args += listOf("-i", inputPath, "-map", "0:a:0", "-vn", "-af", atempoChain(speed), "-c:a", format.codecName)
-        format.effectiveBitrate?.let { args += listOf("-b:a", it) }
+        format.defaultBitrate?.let { args += listOf("-b:a", it) }
         format.containerName?.let { args += listOf("-f", it) }
         args += outputPath
         return args
@@ -391,7 +389,7 @@ object FfmpegCommandBuilder {
             args += listOf("-t", String.format(java.util.Locale.US, "%.3f", durationSec))
         }
         args += listOf("-map", "0:a:0", "-vn", "-c:a", format.codecName)
-        format.effectiveBitrate?.let { args += listOf("-b:a", it) }
+        format.defaultBitrate?.let { args += listOf("-b:a", it) }
         format.containerName?.let { args += listOf("-f", it) }
         args += outputPath
         return args

@@ -150,7 +150,7 @@ object ArchiveCodec {
     fun packTarXz(files: List<Pair<String, File>>, outputFile: File, checkCancelled: () -> Unit = {}) {
         require(files.isNotEmpty()) { "没有可打包的文件" }
         val names = dedupEntryNames(files.map { it.first })
-        XZOutputStream(FileOutputStream(outputFile)).use { xz ->
+        XZOutputStream(FileOutputStream(outputFile), org.tukaani.xz.LZMA2Options()).use { xz ->
             TarArchiveOutputStream(xz).use { out ->
                 out.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
                 files.forEachIndexed { index, (_, file) ->
