@@ -236,6 +236,7 @@ object ConversionExecutor {
         val zipFile = File(workDir, "frames_output.zip")
         ZipOutputStream(zipFile.outputStream().buffered(64 * 1024)).use { zip ->
             frameFiles.forEach { frame ->
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 zip.putNextEntry(ZipEntry(frame.name).apply { time = task.createdAt })
                 frame.inputStream().use { it.copyTo(zip, 32 * 1024) }
                 zip.closeEntry()

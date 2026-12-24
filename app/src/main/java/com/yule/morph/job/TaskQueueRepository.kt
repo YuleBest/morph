@@ -7,6 +7,7 @@ import com.yule.morph.data.SettingsRepository
 import com.yule.morph.service.ConversionForegroundService
 import com.yule.morph.storage.JobWorkspace
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +44,7 @@ object TaskQueueRepository {
 
     // Accessed only on schedulerContext.
     private val activeJobs = mutableMapOf<String, Job>()
+    private val activeEpochs = ConcurrentHashMap<String, Long>()
 
     @Synchronized
     fun init(context: Context) {
@@ -100,7 +104,14 @@ object TaskQueueRepository {
                     }
                     persistNow()
                 }
-                JobStatus.RUNNING -> activeJobs[taskId]?.cancel(CancellationException("用户取消"))
+                JobStatus.RUNNING -> {
+                    // Reflect cancellation immediately in UI and notification, then cancel the coroutine.
+                    updateTask(taskId) {
+                        it.copy(status = JobStatus.CANCELLED, indeterminate = false, finishedAt = System.currentTimeMillis())
+                    }
+                    persistNow()
+                    activeJobs[taskId]?.cancel(CancellationException("用户取消"))
+                }
                 else -> Unit
             }
             scheduleSignal.trySend(Unit)
@@ -113,15 +124,15 @@ object TaskQueueRepository {
             val now = System.currentTimeMillis()
             _tasks.update { list ->
                 list.map { t ->
-                    if (t.status == JobStatus.QUEUED) {
-                        t.copy(status = JobStatus.CANCELLED, finishedAt = now)
+                    if (t.status == JobStatus.QUEUED || t.status == JobStatus.RUNNING) {
+                        t.copy(status = JobStatus.CANCELLED, indeterminate = false, finishedAt = now)
                     } else {
                         t
                     }
                 }
             }
-            activeJobs.values.forEach { it.cancel(CancellationException("用户取消全部")) }
             persistNow()
+            activeJobs.values.forEach { it.cancel(CancellationException("用户取消全部")) }
             scheduleSignal.trySend(Unit)
         }
     }
@@ -190,8 +201,10 @@ object TaskQueueRepository {
             updateTask(next.id) {
                 it.copy(status = JobStatus.RUNNING, progress = 0f, indeterminate = false, errorMessage = null)
             }
+            val epoch = (activeEpochs[next.id] ?: 0L) + 1L
+            activeEpochs[next.id] = epoch
             val job = schedulerScope.launch(Dispatchers.IO) {
-                executeTask(next.id)
+                executeTask(next.id, epoch)
             }
             activeJobs[next.id] = job
             job.invokeOnCompletion {
@@ -203,16 +216,19 @@ object TaskQueueRepository {
         }
     }
 
-    private suspend fun executeTask(taskId: String) {
+    private suspend fun executeTask(taskId: String, epoch: Long) {
         val snapshot = _tasks.value.firstOrNull { it.id == taskId } ?: return
         val context = appContext
         try {
+            currentCoroutineContext().ensureActive()
             ensureForegroundService()
             val saved = ConversionExecutor.execute(context, snapshot) { fraction ->
-                updateProgress(taskId, fraction)
+                updateProgressIfCurrent(taskId, epoch, fraction)
             }
-            updateTask(taskId) {
-                it.copy(
+            // Never report success if cancelled during or right at the end of execution.
+            currentCoroutineContext().ensureActive()
+            updateTaskIfCurrent(taskId, epoch) {
+                if (it.status != JobStatus.RUNNING) it else it.copy(
                     status = JobStatus.SUCCEEDED,
                     progress = 1f,
                     indeterminate = false,
@@ -224,15 +240,19 @@ object TaskQueueRepository {
                 )
             }
         } catch (ce: CancellationException) {
-            updateTask(taskId) {
-                it.copy(status = JobStatus.CANCELLED, finishedAt = System.currentTimeMillis())
-            }
+            markCancelledIfCurrent(taskId, epoch)
             withContext(NonCancellable + Dispatchers.IO) { persistNow() }
             throw ce
         } catch (t: Throwable) {
+            // Killing FFmpeg mid-pipe can surface as IOException / stream closed instead of CancellationException.
+            if (!currentCoroutineContext().job.isActive) {
+                markCancelledIfCurrent(taskId, epoch)
+                withContext(NonCancellable + Dispatchers.IO) { persistNow() }
+                throw CancellationException("任务已取消").apply { initCause(t) }
+            }
             val msg = (t.message ?: t.javaClass.simpleName).ifBlank { "转换失败" }.take(500)
-            updateTask(taskId) {
-                it.copy(
+            updateTaskIfCurrent(taskId, epoch) {
+                if (it.status != JobStatus.RUNNING) it else it.copy(
                     status = JobStatus.FAILED,
                     errorMessage = msg,
                     finishedAt = System.currentTimeMillis()
@@ -241,6 +261,24 @@ object TaskQueueRepository {
         } finally {
             runCatching { persistNow() }
         }
+    }
+
+    private fun markCancelledIfCurrent(taskId: String, epoch: Long) {
+        updateTaskIfCurrent(taskId, epoch) {
+            if (it.status == JobStatus.RUNNING) {
+                it.copy(status = JobStatus.CANCELLED, indeterminate = false, finishedAt = System.currentTimeMillis())
+            } else it
+        }
+    }
+
+    private fun updateTaskIfCurrent(taskId: String, epoch: Long, transform: (ConversionTask) -> ConversionTask) {
+        if (activeEpochs[taskId] != epoch) return
+        updateTask(taskId, transform)
+    }
+
+    private fun updateProgressIfCurrent(taskId: String, epoch: Long, fraction: Float?) {
+        if (activeEpochs[taskId] != epoch) return
+        updateProgress(taskId, fraction)
     }
 
     private fun updateProgress(taskId: String, fraction: Float?) {

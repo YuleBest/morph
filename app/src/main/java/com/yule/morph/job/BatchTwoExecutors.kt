@@ -1,5 +1,8 @@
 package com.yule.morph.job
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import android.content.Context
 import com.yule.morph.conversion.ArchiveCodec
 import com.yule.morph.conversion.ArchivePackFormat
@@ -164,11 +167,13 @@ object BatchTwoExecutors {
             else -> ArchivePackFormat.ZIP
         }
         val outFile = File(workDir, "packed.${format.extension}")
+        val job = currentCoroutineContext().job
+        val checkCancel: () -> Unit = { job.ensureActive() }
         when (format) {
-            ArchivePackFormat.ZIP -> ArchiveCodec.packZip(entries, outFile)
-            ArchivePackFormat.SEVEN_Z -> ArchiveCodec.packSevenZ(entries, outFile)
-            ArchivePackFormat.TAR -> ArchiveCodec.packTar(entries, outFile, gzip = false)
-            ArchivePackFormat.TAR_GZ -> ArchiveCodec.packTar(entries, outFile, gzip = true)
+            ArchivePackFormat.ZIP -> ArchiveCodec.packZip(entries, outFile, checkCancelled = checkCancel)
+            ArchivePackFormat.SEVEN_Z -> ArchiveCodec.packSevenZ(entries, outFile, checkCancelled = checkCancel)
+            ArchivePackFormat.TAR -> ArchiveCodec.packTar(entries, outFile, gzip = false, checkCancelled = checkCancel)
+            ArchivePackFormat.TAR_GZ -> ArchiveCodec.packTar(entries, outFile, gzip = true, checkCancelled = checkCancel)
         }
         return OutputCommitter.commit(
             context, outFile, task.outputBaseName.ifBlank { "archive" }, format.extension, format.mimeType,
@@ -183,11 +188,21 @@ object BatchTwoExecutors {
         val info = task.inputs.firstOrNull() ?: throw IllegalArgumentException("缺少压缩包文件")
         val staged = JobWorkspace.stageInput(context, info, workDir, 0)
         onProgress(null)
-        val items = ArchiveCodec.extract(staged, File(workDir, "extracted"), task.archiveParams?.password?.ifBlank { null })
+        val job = currentCoroutineContext().job
+        val items = try {
+            ArchiveCodec.extract(
+                staged, File(workDir, "extracted"),
+                task.archiveParams?.password?.ifBlank { null },
+                checkCancelled = { job.ensureActive() }
+            )
+        } catch (t: Throwable) {
+            job.ensureActive()
+            throw t
+        }
 
         if (items.size > 300) {
             val zipOut = File(workDir, "extracted_bundle.zip")
-            ArchiveCodec.packZip(items.map { it.file.name to it.file }, zipOut)
+            ArchiveCodec.packZip(items.map { it.file.name to it.file }, zipOut, checkCancelled = { job.ensureActive() })
             val saved = OutputCommitter.commit(
                 context, zipOut, task.outputBaseName, "zip", "application/zip", OutputCategory.DOWNLOADS, customTreeUri
             )
@@ -205,6 +220,7 @@ object BatchTwoExecutors {
         val sub = task.outputBaseName.ifBlank { info.baseName }
         var first: SavedOutput? = null
         for (item in items) {
+            currentCoroutineContext().ensureActive()
             val (base, ext) = splitBaseAndExt(item.file.name)
             val saved = OutputCommitter.commit(
                 context, item.file, base, ext, FileActions.guessMimeFromName(item.file.name),

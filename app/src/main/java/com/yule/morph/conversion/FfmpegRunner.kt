@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+
 package com.yule.morph.conversion
 
 import android.content.Context
@@ -13,6 +15,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 class FfmpegException(val exitCode: Int, message: String) : Exception(message)
@@ -48,8 +51,17 @@ object FfmpegRunner {
             .start()
         runCatching { process.outputStream.close() }
 
-        val jobHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-            if (cause is CancellationException) process.destroy()
+        // onCancelling = true fires as soon as the coroutine enters cancelling state, not after children finish.
+        val jobHandle = currentCoroutineContext().job.invokeOnCompletion(
+            onCancelling = true,
+            invokeImmediately = true
+        ) { cause ->
+            if (cause is CancellationException) {
+                runCatching { if (process.isAlive) process.destroy() }
+                runCatching { process.outputStream.close() }
+                runCatching { process.inputStream.close() }
+                runCatching { process.errorStream.close() }
+            }
         }
 
         try {
@@ -76,7 +88,7 @@ object FfmpegRunner {
                     }
                 }
 
-                val exitCode = process.waitFor()
+                val exitCode = runInterruptible(Dispatchers.IO) { process.waitFor() }
                 stdoutDeferred.await()
                 val stderr = stderrDeferred.await()
                 currentCoroutineContext().ensureActive()
@@ -95,6 +107,9 @@ object FfmpegRunner {
                 }
                 onProgress(1f)
             }
+        } catch (t: Throwable) {
+            currentCoroutineContext().ensureActive()
+            throw t
         } finally {
             jobHandle.dispose()
             withContext(NonCancellable + Dispatchers.IO) {

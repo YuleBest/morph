@@ -4,6 +4,7 @@ import com.github.junrar.Archive
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
+import kotlinx.coroutines.CancellationException
 import java.io.FileOutputStream
 import java.io.FilterOutputStream
 import java.io.IOException
@@ -82,12 +83,13 @@ object ArchiveCodec {
     // Packing
     // ---------------------------------------------------------------------
 
-    fun packZip(files: List<Pair<String, File>>, outputFile: File, level: Int = 6) {
+    fun packZip(files: List<Pair<String, File>>, outputFile: File, level: Int = 6, checkCancelled: () -> Unit = {}) {
         require(files.isNotEmpty()) { "没有可打包的文件" }
         val names = dedupEntryNames(files.map { it.first })
         ZipArchiveOutputStream(outputFile).use { out ->
             out.setLevel(level.coerceIn(0, 9))
             files.forEachIndexed { index, (_, file) ->
+                checkCancelled()
                 val entry = ZipArchiveEntry(names[index])
                 entry.size = file.length()
                 out.putArchiveEntry(entry)
@@ -98,12 +100,13 @@ object ArchiveCodec {
         }
     }
 
-    fun packSevenZ(files: List<Pair<String, File>>, outputFile: File) {
+    fun packSevenZ(files: List<Pair<String, File>>, outputFile: File, checkCancelled: () -> Unit = {}) {
         require(files.isNotEmpty()) { "没有可打包的文件" }
         val names = dedupEntryNames(files.map { it.first })
         val out = SevenZOutputFile(outputFile)
         try {
             files.forEachIndexed { index, (_, file) ->
+                checkCancelled()
                 val entry = org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry()
                 entry.name = names[index]
                 entry.size = file.length()
@@ -117,7 +120,7 @@ object ArchiveCodec {
         }
     }
 
-    fun packTar(files: List<Pair<String, File>>, outputFile: File, gzip: Boolean) {
+    fun packTar(files: List<Pair<String, File>>, outputFile: File, gzip: Boolean, checkCancelled: () -> Unit = {}) {
         require(files.isNotEmpty()) { "没有可打包的文件" }
         val names = dedupEntryNames(files.map { it.first })
         val baseStream = FileOutputStream(outputFile)
@@ -125,6 +128,7 @@ object ArchiveCodec {
         TarArchiveOutputStream(stream).use { out ->
             out.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
             files.forEachIndexed { index, (_, file) ->
+                checkCancelled()
                 val entry = TarArchiveEntry(names[index])
                 entry.size = file.length()
                 out.putArchiveEntry(entry)
@@ -164,7 +168,7 @@ object ArchiveCodec {
         return (a.length - i) - (b.length - j)
     }
 
-    fun extract(archiveFile: File, destDir: File, password: String? = null): List<ExtractedItem> {
+    fun extract(archiveFile: File, destDir: File, password: String? = null, checkCancelled: () -> Unit = {}): List<ExtractedItem> {
         destDir.mkdirs()
         val head = ByteArray(16)
         val n = FileInputStream(archiveFile).use { it.read(head) }
@@ -177,20 +181,20 @@ object ArchiveCodec {
 
         when {
             headArr.size >= 4 && headArr[0] == 'P'.code.toByte() && headArr[1] == 'K'.code.toByte() -> {
-                extractZip(archiveFile, destDir, budget, results)
+                extractZip(archiveFile, destDir, budget, results, checkCancelled)
             }
             headArr.size >= 6 && headArr[0] == 0x37.toByte() && headArr[1] == 0x7A.toByte() -> {
-                extractSevenZ(archiveFile, destDir, budget, results)
+                extractSevenZ(archiveFile, destDir, budget, results, checkCancelled)
             }
             headArr.size >= 4 && headArr[0] == 0x52.toByte() && headArr[1] == 0x61.toByte() &&
                 headArr[2] == 0x72.toByte() && headArr[3] == '!'.code.toByte() -> {
-                extractRar(archiveFile, password, destDir, budget, results)
+                extractRar(archiveFile, password, destDir, budget, results, checkCancelled)
             }
             nameLower.endsWith(".tar.gz") || ext == "tgz" -> {
-                extractTar(archiveFile, isGzip = true, destDir = destDir, budget = budget, results = results)
+                extractTar(archiveFile, isGzip = true, destDir = destDir, budget = budget, results = results, checkCancelled = checkCancelled)
             }
             nameLower.endsWith(".tar") || headArr.hasUstarAt257() -> {
-                extractTar(archiveFile, isGzip = false, destDir = destDir, budget = budget, results = results)
+                extractTar(archiveFile, isGzip = false, destDir = destDir, budget = budget, results = results, checkCancelled = checkCancelled)
             }
             headArr.size >= 2 && (headArr[0].toInt() and 0xFF) == 0x1F && (headArr[1].toInt() and 0xFF) == 0x8B -> {
                 // Single gzip stream
@@ -199,24 +203,26 @@ object ArchiveCodec {
                 val input = GzipCompressorInputStream(BufferedInputStream(FileInputStream(archiveFile), 64 * 1024))
                 input.use { ins ->
                     FileOutputStream(target).use { fos ->
-                        copyBounded(ins, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES))
+                        copyBounded(ins, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
                     }
                 }
                 results.add(ExtractedItem(target, innerName))
             }
-            ext == "tar" -> extractTar(archiveFile, isGzip = false, destDir = destDir, budget = budget, results = results)
+            ext == "tar" -> extractTar(archiveFile, isGzip = false, destDir = destDir, budget = budget, results = results, checkCancelled = checkCancelled)
             else -> throw IllegalArgumentException("无法识别的压缩包格式（支持 ZIP / 7z / RAR 解压、TAR / TAR.GZ / GZ）")
         }
 
+        checkCancelled()
         if (results.isEmpty()) throw IllegalArgumentException("压缩包内没有可解压的文件")
         return results
     }
 
-    private fun extractZip(file: File, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>) {
+    private fun extractZip(file: File, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>, checkCancelled: () -> Unit) {
         val zip = ZipFile(file)
         try {
             val entries = zip.entries
             while (entries.hasMoreElements()) {
+                checkCancelled()
                 val entry = zipEntryOf(entries.nextElement())
                 if (entry.isDirectory) continue
                 if (isJunkEntry(entry.name)) continue
@@ -233,7 +239,7 @@ object ArchiveCodec {
                     } ?: throw IOException("无法读取压缩包条目：${entry.name}")
                     ins.use { input ->
                         FileOutputStream(outFile).use { fos ->
-                            copyBounded(input, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES))
+                            copyBounded(input, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
                         }
                     }
                 } catch (t: Throwable) {
@@ -243,17 +249,19 @@ object ArchiveCodec {
                 results.add(ExtractedItem(outFile, rel))
             }
         } catch (t: Throwable) {
-            if (t is IllegalArgumentException || t is IOException) throw t
+            if (t is CancellationException || t is IllegalArgumentException || t is IOException) throw t
+            if (t is CancellationException) throw t
             throw IOException("ZIP 解压失败：${t.message ?: "文件损坏"}")
         } finally {
             zip.close()
         }
     }
 
-    private fun extractSevenZ(file: File, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>) {
+    private fun extractSevenZ(file: File, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>, checkCancelled: () -> Unit) {
         val sevenZ = SevenZFile(file)
         try {
             while (true) {
+                checkCancelled()
                 val entry = sevenZ.getNextEntry() ?: break
                 if (entry.isDirectory) continue
                 if (isJunkEntry(entry.name)) continue
@@ -264,17 +272,17 @@ object ArchiveCodec {
                 val outFile = nextAvailableFile(destDir, rel.replace('/', '_'))
                 try {
                     FileOutputStream(outFile).use { fos ->
-                        copyBounded(SevenZEntryInput(sevenZ), BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES))
+                        copyBounded(SevenZEntryInput(sevenZ), BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
                     }
                 } catch (t: Throwable) {
                     outFile.delete()
-                    if (t is IOException) throw t
+                    if (t is CancellationException || t is IOException) throw t
                     throw IOException("7z 解压失败（若为加密包则暂不支持密码）：${t.message ?: ""}")
                 }
                 results.add(ExtractedItem(outFile, rel))
             }
         } catch (t: Throwable) {
-            if (t is IllegalArgumentException || t is IOException) throw t
+            if (t is CancellationException || t is IllegalArgumentException || t is IOException) throw t
             throw IOException("7z 解压失败（若为加密包则暂不支持）：${t.message ?: "文件损坏"}")
         } finally {
             sevenZ.close()
@@ -282,12 +290,14 @@ object ArchiveCodec {
     }
 
     private fun extractTar(
-        file: File, isGzip: Boolean, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>
+        file: File, isGzip: Boolean, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>,
+        checkCancelled: () -> Unit
     ) {
         val raw = BufferedInputStream(FileInputStream(file), 64 * 1024)
         val stream = if (isGzip) GzipCompressorInputStream(raw) else raw
         TarArchiveInputStream(stream).use { tar ->
             while (true) {
+                checkCancelled()
                 val entry: TarArchiveEntry = tar.getNextTarEntry() ?: break
                 if (entry.isDirectory) continue
                 if (isJunkEntry(entry.name)) continue
@@ -298,7 +308,7 @@ object ArchiveCodec {
                 val outFile = nextAvailableFile(destDir, rel.replace('/', '_'))
                 try {
                     FileOutputStream(outFile).use { fos ->
-                        copyBounded(tar, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES))
+                        copyBounded(tar, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
                     }
                 } catch (t: Throwable) {
                     outFile.delete()
@@ -310,12 +320,14 @@ object ArchiveCodec {
     }
 
     private fun extractRar(
-        file: File, password: String?, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>
+        file: File, password: String?, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>,
+        checkCancelled: () -> Unit
     ) {
         val rar = if (!password.isNullOrBlank()) Archive(file, password) else Archive(file)
         try {
             val headers = rar.fileHeaders ?: emptyList()
             for (fh in headers) {
+                checkCancelled()
                 if (fh.isDirectory) continue
                 val rawName = fh.fileNameW?.takeIf { it.isNotBlank() } ?: fh.fileName ?: "file"
                 if (isJunkEntry(rawName)) continue
@@ -326,12 +338,12 @@ object ArchiveCodec {
                 val outFile = nextAvailableFile(destDir, rel.replace('/', '_'))
                 try {
                     FileOutputStream(outFile).use { fos ->
-                        val limited = BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES)
+                        val limited = BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled)
                         rar.extractFile(fh, limited)
                     }
                 } catch (t: Throwable) {
                     outFile.delete()
-                    if (t is IllegalArgumentException || t is IOException) throw t
+                    if (t is CancellationException || t is IllegalArgumentException || t is IOException) throw t
                     throw IOException("RAR 解压失败：${t.message ?: "可能需要密码或文件损坏"}")
                 }
                 results.add(ExtractedItem(outFile, rel))
@@ -346,7 +358,8 @@ object ArchiveCodec {
     private class BudgetOutputStream(
         private val delegate: OutputStream,
         private val totalBudget: LongBudget,
-        private val singleLimit: Long
+        private val singleLimit: Long,
+        private val checkCancelled: () -> Unit = {}
     ) : FilterOutputStream(delegate) {
         private var written = 0L
 
@@ -365,6 +378,7 @@ object ArchiveCodec {
         }
 
         private fun checkBudget(add: Long) {
+            checkCancelled()
             if (written + add > singleLimit) throw IOException("单个解压文件超过 1GB 上限，已停止解压")
             if (totalBudget.remaining < add) throw IOException("解压总量超过 2GB 安全上限（防止压缩炸弹），已停止解压")
         }
@@ -375,9 +389,10 @@ object ArchiveCodec {
         override fun read(b: ByteArray, off: Int, len: Int): Int = sevenZ.read(b, off, len)
     }
 
-    private fun copyBounded(input: java.io.InputStream, output: OutputStream) {
+    private fun copyBounded(input: java.io.InputStream, output: OutputStream, checkCancelled: () -> Unit = {}) {
         val buf = ByteArray(32 * 1024)
         while (true) {
+            checkCancelled()
             val n = input.read(buf)
             if (n <= 0) break
             output.write(buf, 0, n)

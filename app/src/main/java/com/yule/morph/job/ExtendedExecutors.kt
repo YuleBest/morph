@@ -302,9 +302,10 @@ object ExtendedExecutors {
         )
     }
 
-    internal fun zipFiles(files: List<File>, zipFile: File) {
+    internal suspend fun zipFiles(files: List<File>, zipFile: File) {
         ZipOutputStream(zipFile.outputStream().buffered(64 * 1024)).use { zip ->
             for (file in files) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 zip.putNextEntry(ZipEntry(file.name).apply { time = System.currentTimeMillis() })
                 file.inputStream().use { it.copyTo(zip, 32 * 1024) }
                 zip.closeEntry()

@@ -1,5 +1,7 @@
 package com.yule.morph.job
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -104,6 +106,7 @@ object PdfImageConverter {
             val rendered = mutableListOf<File>()
 
             for ((seq, pageIndex) in pages.withIndex()) {
+                currentCoroutineContext().ensureActive()
                 val page = renderer.openPage(pageIndex)
                 try {
                     val pageW = page.width.coerceAtLeast(1)
