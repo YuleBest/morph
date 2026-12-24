@@ -20,13 +20,8 @@ object SharedInputBus {
     fun consume(intent: Intent?): SharedPayload? {
         if (intent == null) return null
         val uris: List<Uri> = when (intent.action) {
-            Intent.ACTION_SEND -> {
-                val single = parcelableExtra<Uri>(intent, Intent.EXTRA_STREAM)
-                if (single != null) listOf(single) else emptyList()
-            }
-            Intent.ACTION_SEND_MULTIPLE -> {
-                parcelableListExtra<Uri>(intent, Intent.EXTRA_STREAM) ?: emptyList()
-            }
+            Intent.ACTION_SEND -> listOfNotNull(extractSingleStreamUri(intent))
+            Intent.ACTION_SEND_MULTIPLE -> extractMultiStreamUris(intent)
             else -> emptyList()
         }
         if (uris.isEmpty()) return null
@@ -40,18 +35,21 @@ object SharedInputBus {
     }
 
     @Suppress("DEPRECATION")
-    private inline fun <reified T : android.os.Parcelable> parcelableExtra(intent: Intent, key: String): T? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(key, T::class.java)
+    private fun extractSingleStreamUri(intent: Intent): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
-            intent.getParcelableExtra(key) as? T
+            intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
         }
+    }
 
     @Suppress("DEPRECATION")
-    private inline fun <reified T : android.os.Parcelable> parcelableListExtra(intent: Intent, key: String): List<T>? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableArrayListExtra(key, T::class.java)
+    private fun extractMultiStreamUris(intent: Intent): List<Uri> {
+        val raw: List<android.os.Parcelable>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
-            intent.getParcelableArrayListExtra(key) as? List<T>
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
         }
+        return raw.orEmpty().mapNotNull { it as? Uri }
+    }
 }
