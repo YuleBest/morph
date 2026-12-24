@@ -90,7 +90,7 @@ class FfmpegCommandBuilderTest {
         val png = FfmpegCommandBuilder.buildGifToPngFrames(bin, "in.gif", "/tmp/frames/frame_%04d.png")
         assertTrue(png.windowed(2).any { it[0] == "-fps_mode" && it[1] == "passthrough" })
         assertFalse(png.contains("-vsync"))
-        assertTrue(png.contains("frame_%04d.png"))
+        assertEquals("/tmp/frames/frame_%04d.png", png.last())
     }
 
     @Test
