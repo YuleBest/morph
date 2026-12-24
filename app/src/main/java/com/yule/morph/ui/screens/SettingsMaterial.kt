@@ -1,6 +1,8 @@
 package com.yule.morph.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.yule.morph.ui.FontOption
+import com.yule.morph.ui.HomeBlock
 import com.yule.morph.ui.components.M3ChoiceBlock
 import com.yule.morph.ui.components.M3SectionHeader
 import com.yule.morph.ui.components.M3SegmentedChoiceItem
@@ -55,6 +68,115 @@ internal fun SettingsMaterial(
                     onSelect = { idx -> actions.onDarkModeChange(listOf(-1, 0, 1)[idx]) },
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
+            }
+        }
+
+        // 首页布局
+        item(key = "layout_header") { M3SectionHeader("首页布局") }
+        item(key = "layout_card") {
+            val visibleBlocks = state.homeBlocks
+            val hiddenBlocks = HomeBlock.defaultOrder().filter { it !in visibleBlocks }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceBright)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = "上下移动调整区块顺序；搜索和功能区固定保留不能隐藏",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                visibleBlocks.forEachIndexed { index, block ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = block.label, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (block.canHide) "可调整顺序或隐藏" else "固定区块（不可删除）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { actions.onMoveHomeBlock(index, -1) },
+                            enabled = index > 0
+                        ) {
+                            Icon(imageVector = Icons.Rounded.KeyboardArrowUp, contentDescription = "上移")
+                        }
+                        IconButton(
+                            onClick = { actions.onMoveHomeBlock(index, 1) },
+                            enabled = index < visibleBlocks.lastIndex
+                        ) {
+                            Icon(imageVector = Icons.Rounded.KeyboardArrowDown, contentDescription = "下移")
+                        }
+                        if (block.canHide) {
+                            IconButton(onClick = { actions.onHideHomeBlock(block) }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "隐藏",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = "固定不可隐藏",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (index < visibleBlocks.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    }
+                }
+
+                if (hiddenBlocks.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "已隐藏区块（点击加回首页）",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        hiddenBlocks.forEach { block ->
+                            AssistChip(
+                                onClick = { actions.onRestoreHomeBlock(block) },
+                                label = { Text(block.label) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = actions.onResetHomeBlocks) {
+                        Text("恢复默认布局")
+                    }
+                }
             }
         }
 

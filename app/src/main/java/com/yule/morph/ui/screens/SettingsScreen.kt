@@ -20,6 +20,7 @@ import com.yule.morph.BuildConfig
 import com.yule.morph.data.PaletteStyle
 import com.yule.morph.data.SettingsRepository
 import com.yule.morph.ui.FontOption
+import com.yule.morph.ui.HomeBlock
 import com.yule.morph.ui.components.AppOptionSheet
 import com.yule.morph.ui.components.OptionPickerRequest
 import com.yule.morph.ui.components.isIgnoringBatteryOptimizations
@@ -43,7 +44,8 @@ internal data class SettingsUiState(
     val monoFontEnabled: Boolean,
     val monoFontCustom: Boolean,
     val monoFontName: String,
-    val ignoringBatteryOptimizations: Boolean
+    val ignoringBatteryOptimizations: Boolean,
+    val homeBlocks: List<HomeBlock>
 ) {
     val versionSummary: String =
         "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · arm64-v8a · 纯本地离线"
@@ -65,7 +67,11 @@ internal class SettingsActions(
     val onPickCustomFont: () -> Unit,
     val onMonoEnabledChange: (Boolean) -> Unit,
     val onPickMonoSource: () -> Unit,
-    val onPickMonoFont: () -> Unit
+    val onPickMonoFont: () -> Unit,
+    val onMoveHomeBlock: (Int, Int) -> Unit,
+    val onHideHomeBlock: (HomeBlock) -> Unit,
+    val onRestoreHomeBlock: (HomeBlock) -> Unit,
+    val onResetHomeBlocks: () -> Unit
 )
 
 internal val KEY_COLOR_SWATCHES: List<Int> = listOf(
@@ -101,6 +107,7 @@ fun SettingsScreen() {
     val monoFontEnabled by SettingsRepository.monoFontEnabled.collectAsState()
     val monoFontCustom by SettingsRepository.monoFontCustom.collectAsState()
     val monoFontName by SettingsRepository.monoFontName.collectAsState()
+    val homeBlocks by SettingsRepository.homeBlocks.collectAsState()
 
     val resumeTick = rememberOnResumeTick()
     val ignoringBattery = remember(resumeTick) { isIgnoringBatteryOptimizations(context) }
@@ -163,7 +170,8 @@ fun SettingsScreen() {
         monoFontEnabled = monoFontEnabled,
         monoFontCustom = monoFontCustom,
         monoFontName = monoFontName,
-        ignoringBatteryOptimizations = ignoringBattery
+        ignoringBatteryOptimizations = ignoringBattery,
+        homeBlocks = homeBlocks
     )
 
     val actions = remember(
@@ -250,7 +258,11 @@ fun SettingsScreen() {
                     }
                 )
             },
-            onPickMonoFont = launchMonoFontPicker
+            onPickMonoFont = launchMonoFontPicker,
+            onMoveHomeBlock = { idx, delta -> SettingsRepository.moveHomeBlockAt(idx, delta) },
+            onHideHomeBlock = { SettingsRepository.hideHomeBlock(it) },
+            onRestoreHomeBlock = { SettingsRepository.restoreHomeBlock(it) },
+            onResetHomeBlocks = { SettingsRepository.resetHomeBlocks() }
         )
     }
 

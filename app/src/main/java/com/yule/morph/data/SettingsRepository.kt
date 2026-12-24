@@ -3,6 +3,11 @@ package com.yule.morph.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.yule.morph.ui.FontOption
+import com.yule.morph.ui.HomeBlock
+import com.yule.morph.ui.moveHomeBlock
+import com.yule.morph.ui.normalizeHomeBlockOrder
+import com.yule.morph.ui.removeHomeBlock
+import com.yule.morph.ui.restoreHomeBlock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +37,7 @@ object SettingsRepository {
     private const val KEY_MONO_FONT_PATH = "mono_font_path"
     private const val KEY_MONO_FONT_NAME = "mono_font_name"
     private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
+    private const val KEY_HOME_BLOCKS = "home_layout_blocks"
 
     const val DEFAULT_SEED: Int = 0xFF6750A4.toInt()
 
@@ -82,6 +88,9 @@ object SettingsRepository {
     private val _monoFontName = MutableStateFlow("")
     val monoFontName: StateFlow<String> = _monoFontName.asStateFlow()
 
+    private val _homeBlocks = MutableStateFlow<List<HomeBlock>>(HomeBlock.defaultOrder())
+    val homeBlocks: StateFlow<List<HomeBlock>> = _homeBlocks.asStateFlow()
+
     private val _outputTreeUri = MutableStateFlow<String?>(null)
     val outputTreeUri: StateFlow<String?> = _outputTreeUri.asStateFlow()
 
@@ -103,6 +112,8 @@ object SettingsRepository {
         _monoFontPath.value = prefs.getString(KEY_MONO_FONT_PATH, "") ?: ""
         _monoFontName.value = prefs.getString(KEY_MONO_FONT_NAME, "") ?: ""
         _outputTreeUri.value = prefs.getString(KEY_OUTPUT_TREE_URI, null)
+        val savedBlocks = prefs.getString(KEY_HOME_BLOCKS, null)?.split(',')?.filter { it.isNotBlank() }
+        _homeBlocks.value = if (savedBlocks != null) normalizeHomeBlockOrder(savedBlocks) else HomeBlock.defaultOrder()
     }
 
     private inline fun <reified T : Enum<T>> enumPref(key: String, fallback: T): T {
@@ -173,6 +184,17 @@ object SettingsRepository {
         _monoFontName.value = displayName
         prefs.edit().putString(KEY_MONO_FONT_PATH, path).putString(KEY_MONO_FONT_NAME, displayName).apply()
     }
+
+    private fun persistHomeBlocks(next: List<HomeBlock>) {
+        val normalized = normalizeHomeBlockOrder(next.map { it.value })
+        _homeBlocks.value = normalized
+        prefs.edit().putString(KEY_HOME_BLOCKS, normalized.joinToString(",") { it.value }).apply()
+    }
+
+    fun moveHomeBlockAt(index: Int, delta: Int) = persistHomeBlocks(moveHomeBlock(_homeBlocks.value, index, delta))
+    fun hideHomeBlock(block: HomeBlock) = persistHomeBlocks(removeHomeBlock(_homeBlocks.value, block))
+    fun restoreHomeBlock(block: HomeBlock) = persistHomeBlocks(restoreHomeBlock(_homeBlocks.value, block))
+    fun resetHomeBlocks() = persistHomeBlocks(HomeBlock.defaultOrder())
 
     fun setOutputTreeUri(uri: String?) {
         _outputTreeUri.value = uri

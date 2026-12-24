@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.yule.morph.conversion.TargetCatalog
 import androidx.compose.runtime.collectAsState
 import com.yule.morph.data.SettingsRepository
+import com.yule.morph.ui.HomeBlock
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.InputInspector
@@ -137,7 +138,8 @@ internal data class HomeUiState(
     val popularPresets: List<com.yule.morph.conversion.TargetPreset>,
     val groups: List<HomeToolGroup> = HOME_TOOL_GROUPS,
     val favorites: Set<String> = emptySet(),
-    val favoriteEntries: List<HomeToolEntry> = emptyList()
+    val favoriteEntries: List<HomeToolEntry> = emptyList(),
+    val blocks: List<HomeBlock> = HomeBlock.defaultOrder()
 )
 
 internal class HomeActions(
@@ -188,6 +190,7 @@ fun HomeScreen(
     }
 
     val favoriteTitles by SettingsRepository.favoriteToolTitles.collectAsState()
+    val homeBlocks by SettingsRepository.homeBlocks.collectAsState()
     val favoriteEntries = remember(favoriteTitles) {
         val byTitle = HOME_TOOL_GROUPS.flatMap { it.items }.associateBy { it.title }
         favoriteTitles.mapNotNull { byTitle[it] }
@@ -197,7 +200,8 @@ fun HomeScreen(
         searchResults = remember(query) { TargetCatalog.search(query) },
         popularPresets = remember { TargetCatalog.popularPresets() },
         favorites = favoriteTitles.toSet(),
-        favoriteEntries = favoriteEntries
+        favoriteEntries = favoriteEntries,
+        blocks = homeBlocks
     )
     val actions = remember(generalPicker, photoPicker, onNavigateToConvert) {
         HomeActions(
