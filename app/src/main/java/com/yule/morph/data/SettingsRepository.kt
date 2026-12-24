@@ -22,6 +22,7 @@ object SettingsRepository {
     private const val KEY_CONCURRENCY = "task_concurrency"
     private const val KEY_LIVE_UPDATE = "live_update_enabled"
     private const val KEY_BATTERY_PROMPT = "battery_prompt_shown"
+    private const val KEY_FAVORITE_TOOLS = "favorite_tool_titles"
     private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
 
     const val DEFAULT_MATERIAL_SEED: Int = 0xFF6750A4.toInt()
@@ -56,6 +57,9 @@ object SettingsRepository {
     private val _squircleEnabled = MutableStateFlow(true)
     val squircleEnabled: StateFlow<Boolean> = _squircleEnabled.asStateFlow()
 
+    private val _favoriteToolTitles = MutableStateFlow<List<String>>(emptyList())
+    val favoriteToolTitles: StateFlow<List<String>> = _favoriteToolTitles.asStateFlow()
+
     private val _batteryPromptShown = MutableStateFlow(false)
     val batteryPromptShown: StateFlow<Boolean> = _batteryPromptShown.asStateFlow()
 
@@ -80,6 +84,7 @@ object SettingsRepository {
         _backgroundBlurEnabled.value = prefs.getBoolean(KEY_BLUR, true)
         _squircleEnabled.value = prefs.getBoolean(KEY_SQUIRCLE, true)
         _batteryPromptShown.value = prefs.getBoolean(KEY_BATTERY_PROMPT, false)
+        _favoriteToolTitles.value = parseFavoriteTitles(prefs.getString(KEY_FAVORITE_TOOLS, null))
         _liveUpdateEnabled.value = prefs.getBoolean(KEY_LIVE_UPDATE, true)
         _taskConcurrency.value = prefs.getInt(KEY_CONCURRENCY, 2).coerceIn(1, 4)
         _outputTreeUri.value = prefs.getString(KEY_OUTPUT_TREE_URI, null)
@@ -136,6 +141,12 @@ object SettingsRepository {
         prefs.edit().putBoolean(KEY_SQUIRCLE, value).apply()
     }
 
+    fun toggleFavoriteTool(title: String) {
+        val next = toggleFavoriteKey(_favoriteToolTitles.value, title)
+        _favoriteToolTitles.value = next
+        prefs.edit().putString(KEY_FAVORITE_TOOLS, next.joinToString("\n")).apply()
+    }
+
     fun setBatteryPromptShown(value: Boolean) {
         _batteryPromptShown.value = value
         prefs.edit().putBoolean(KEY_BATTERY_PROMPT, value).apply()
@@ -155,5 +166,22 @@ object SettingsRepository {
     fun setOutputTreeUri(uri: String?) {
         _outputTreeUri.value = uri
         prefs.edit().putString(KEY_OUTPUT_TREE_URI, uri).apply()
+    }
+}
+
+internal const val MAX_FAVORITE_TOOLS = 50
+
+internal fun parseFavoriteTitles(raw: String?): List<String> =
+    raw?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(MAX_FAVORITE_TOOLS)
+        ?: emptyList()
+
+/** Pure toggle helper: adding inserts at front (pinned order); removing deletes. */
+internal fun toggleFavoriteKey(current: List<String>, title: String, max: Int = MAX_FAVORITE_TOOLS): List<String> {
+    val clean = title.trim()
+    if (clean.isEmpty()) return current.take(max)
+    return if (current.contains(clean)) {
+        current.filterNot { it == clean }
+    } else {
+        (listOf(clean) + current).take(max)
     }
 }

@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.yule.morph.conversion.TargetCatalog
+import androidx.compose.runtime.collectAsState
+import com.yule.morph.data.SettingsRepository
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.InputInspector
@@ -135,14 +137,17 @@ internal data class HomeUiState(
     val query: String,
     val searchResults: List<com.yule.morph.conversion.TargetPreset>,
     val popularPresets: List<com.yule.morph.conversion.TargetPreset>,
-    val groups: List<HomeToolGroup> = HOME_TOOL_GROUPS
+    val groups: List<HomeToolGroup> = HOME_TOOL_GROUPS,
+    val favorites: Set<String> = emptySet(),
+    val favoriteEntries: List<HomeToolEntry> = emptyList()
 )
 
 internal class HomeActions(
     val onQueryChange: (String) -> Unit,
     val onPickFiles: () -> Unit,
     val onPickPhotos: () -> Unit,
-    val onOpenPreset: (String) -> Unit
+    val onOpenPreset: (String) -> Unit,
+    val onToggleFavorite: (String) -> Unit
 )
 
 @Composable
@@ -184,10 +189,17 @@ fun HomeScreen(
         }
     }
 
+    val favoriteTitles by SettingsRepository.favoriteToolTitles.collectAsState()
+    val favoriteEntries = remember(favoriteTitles) {
+        val byTitle = HOME_TOOL_GROUPS.flatMap { it.items }.associateBy { it.title }
+        favoriteTitles.mapNotNull { byTitle[it] }
+    }
     val state = HomeUiState(
         query = query,
         searchResults = remember(query) { TargetCatalog.search(query) },
-        popularPresets = remember { TargetCatalog.popularPresets() }
+        popularPresets = remember { TargetCatalog.popularPresets() },
+        favorites = favoriteTitles.toSet(),
+        favoriteEntries = favoriteEntries
     )
     val actions = remember(generalPicker, photoPicker, onNavigateToConvert) {
         HomeActions(
@@ -202,7 +214,8 @@ fun HomeScreen(
             onOpenPreset = { presetId ->
                 pendingTag = "PRESET:$presetId"
                 generalPicker.launch(arrayOf("*/*"))
-            }
+            },
+            onToggleFavorite = { title -> SettingsRepository.toggleFavoriteTool(title) }
         )
     }
 
