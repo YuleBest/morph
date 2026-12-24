@@ -176,6 +176,33 @@ internal fun SettingsMaterial(
             }
         }
 
+        // 后台运行
+        item(key = "bg_header") { M3SectionHeader("后台运行") }
+        item(key = "bg_group") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+            ) {
+                M3SegmentedChoiceItem(
+                    index = 0,
+                    count = 2,
+                    title = "忽略电池优化",
+                    selectedLabel = if (state.ignoringBatteryOptimizations) "已允许" else "未开启",
+                    summary = if (state.ignoringBatteryOptimizations) "已加入系统白名单，后台不易被冻结" else "建议开启，避免切后台或熄屏时进度卡住",
+                    onClick = actions.onRequestIgnoreBattery
+                )
+                M3SegmentedItem(
+                    index = 1,
+                    count = 2,
+                    title = "厂商后台运行设置",
+                    summary = "将 Morph 的后台限制设为「允许后台运行」",
+                    onClick = actions.onOpenAppBatterySettings
+                )
+            }
+        }
+
         // 通知
         item(key = "notify_header") { M3SectionHeader("通知") }
         item(key = "notify_group") {

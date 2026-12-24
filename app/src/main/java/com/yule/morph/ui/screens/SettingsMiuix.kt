@@ -128,6 +128,25 @@ internal fun SettingsMiuix(
             }
         }
 
+        item(key = "bg_title") { SmallTitle(text = "后台运行") }
+        item(key = "bg_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                ArrowPreference(
+                    title = "忽略电池优化",
+                    summary = if (state.ignoringBatteryOptimizations) "已允许" else "未开启，点击允许避免后台卡住",
+                    onClick = actions.onRequestIgnoreBattery
+                )
+                ArrowPreference(
+                    title = "厂商后台运行设置",
+                    summary = "在系统设置中允许 Morph 后台运行",
+                    onClick = actions.onOpenAppBatterySettings
+                )
+            }
+        }
+
         item(key = "notify_title") { SmallTitle(text = "通知") }
         item(key = "notify_card") {
             Card(

@@ -3,6 +3,10 @@ package com.yule.morph.ui.screens
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
+import com.yule.morph.ui.components.isIgnoringBatteryOptimizations
+import com.yule.morph.ui.components.openVendorBackgroundSettings
+import com.yule.morph.ui.components.rememberOnResumeTick
+import com.yule.morph.ui.components.requestIgnoreBatteryOptimizations
 import androidx.core.app.NotificationManagerCompat
 import android.os.Build
 import android.net.Uri
@@ -12,15 +16,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
 import com.yule.morph.BuildConfig
 import com.yule.morph.data.SettingsRepository
 import com.yule.morph.ui.LocalUiMode
@@ -45,7 +44,8 @@ internal data class SettingsUiState(
     val shaderSupported: Boolean,
     val liveUpdateEnabled: Boolean,
     val liveUpdateSupported: Boolean,
-    val canPostPromoted: Boolean
+    val canPostPromoted: Boolean,
+    val ignoringBatteryOptimizations: Boolean
 ) {
     val monetEnabledForCurrentMode: Boolean
         get() = if (uiMode == UiMode.Material) materialMonetEnabled else miuixMonetEnabled
@@ -68,6 +68,8 @@ internal class SettingsActions(
     val onSquircleChange: (Boolean) -> Unit,
     val onLiveUpdateChange: (Boolean) -> Unit,
     val onOpenLiveUpdateSettings: () -> Unit,
+    val onRequestIgnoreBattery: () -> Unit,
+    val onOpenAppBatterySettings: () -> Unit,
     val onPickConcurrency: () -> Unit,
     val onPickOutputDir: () -> Unit,
     val onResetOutputDir: () -> Unit
@@ -111,15 +113,8 @@ fun SettingsScreen() {
     val liveUpdateEnabled by SettingsRepository.liveUpdateEnabled.collectAsState()
     val uiMode = LocalUiMode.current
     val shaderSupported = isRuntimeShaderSupported()
-    var resumeTick by remember { mutableIntStateOf(0) }
-    DisposableEffect(context) {
-        val owner = context as? LifecycleOwner
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
-        }
-        owner?.lifecycle?.addObserver(observer)
-        onDispose { owner?.lifecycle?.removeObserver(observer) }
-    }
+    val resumeTick = rememberOnResumeTick()
+    val ignoringBattery = remember(resumeTick) { isIgnoringBatteryOptimizations(context) }
     val liveUpdateSupported = Build.VERSION.SDK_INT >= 36
     val canPostPromoted = remember(resumeTick, liveUpdateSupported) {
         liveUpdateSupported && NotificationManagerCompat.from(context).canPostPromotedNotifications()
@@ -151,7 +146,8 @@ fun SettingsScreen() {
         shaderSupported = shaderSupported,
         liveUpdateEnabled = liveUpdateEnabled,
         liveUpdateSupported = liveUpdateSupported,
-        canPostPromoted = canPostPromoted
+        canPostPromoted = canPostPromoted,
+        ignoringBatteryOptimizations = ignoringBattery
     )
 
     val actions = remember(context, uiMode, taskConcurrency, paletteStyle, canPostPromoted) {
@@ -211,6 +207,8 @@ fun SettingsScreen() {
                     onSelect = { idx -> SettingsRepository.setTaskConcurrency(listOf(1, 2, 3, 4)[idx]) }
                 )
             },
+            onRequestIgnoreBattery = { requestIgnoreBatteryOptimizations(context) },
+            onOpenAppBatterySettings = { openVendorBackgroundSettings(context) },
             onPickOutputDir = { treeLauncher.launch(null) },
             onResetOutputDir = {
                 SettingsRepository.setOutputTreeUri(null)

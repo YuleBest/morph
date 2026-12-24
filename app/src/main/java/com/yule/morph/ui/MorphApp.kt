@@ -31,6 +31,7 @@ import com.yule.morph.data.SettingsRepository
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.InputInspector
+import com.yule.morph.ui.components.FirstRunBatteryPrompt
 import com.yule.morph.ui.components.MorphBottomBar
 import com.yule.morph.ui.components.MorphTab
 import com.yule.morph.ui.components.rememberBlurBackdrop
@@ -155,6 +156,7 @@ fun MorphApp() {
                         )
                     }
                 }
+                FirstRunBatteryPrompt()
             }
         }
     }

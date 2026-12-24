@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -33,6 +34,7 @@ class ConversionForegroundService : Service() {
     private var collectJob: Job? = null
     private var lastNotifyMs = 0L
     private var lastSignature: String = ""
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -51,16 +53,32 @@ class ConversionForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun ensureWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Morph:ConversionActive").apply {
+            setReferenceCounted(false)
+            runCatching { acquire(30 * 60 * 1000L) }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+    }
+
     private fun liveStyleEnabled(): Boolean =
         SettingsRepository.liveUpdateEnabled.value && Build.VERSION.SDK_INT >= LIVE_UPDATES_MIN_SDK
 
     private fun handleSnapshot(snapshot: List<ConversionTask>) {
         val active = snapshot.filter { it.isActive }
         if (active.isEmpty()) {
+            releaseWakeLock()
             androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
+        ensureWakeLock()
 
         val live = liveStyleEnabled()
         val running = active.count { it.status == JobStatus.RUNNING }
@@ -246,6 +264,7 @@ class ConversionForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        releaseWakeLock()
         collectJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()

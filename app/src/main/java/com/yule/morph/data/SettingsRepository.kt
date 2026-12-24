@@ -21,6 +21,7 @@ object SettingsRepository {
     private const val KEY_SQUIRCLE = "squircle_enabled"
     private const val KEY_CONCURRENCY = "task_concurrency"
     private const val KEY_LIVE_UPDATE = "live_update_enabled"
+    private const val KEY_BATTERY_PROMPT = "battery_prompt_shown"
     private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
 
     const val DEFAULT_MATERIAL_SEED: Int = 0xFF6750A4.toInt()
@@ -55,6 +56,9 @@ object SettingsRepository {
     private val _squircleEnabled = MutableStateFlow(true)
     val squircleEnabled: StateFlow<Boolean> = _squircleEnabled.asStateFlow()
 
+    private val _batteryPromptShown = MutableStateFlow(false)
+    val batteryPromptShown: StateFlow<Boolean> = _batteryPromptShown.asStateFlow()
+
     private val _liveUpdateEnabled = MutableStateFlow(true)
     val liveUpdateEnabled: StateFlow<Boolean> = _liveUpdateEnabled.asStateFlow()
 
@@ -75,6 +79,7 @@ object SettingsRepository {
         _paletteStyle.value = enumPref(KEY_PALETTE, ThemePaletteStyle.TonalSpot)
         _backgroundBlurEnabled.value = prefs.getBoolean(KEY_BLUR, true)
         _squircleEnabled.value = prefs.getBoolean(KEY_SQUIRCLE, true)
+        _batteryPromptShown.value = prefs.getBoolean(KEY_BATTERY_PROMPT, false)
         _liveUpdateEnabled.value = prefs.getBoolean(KEY_LIVE_UPDATE, true)
         _taskConcurrency.value = prefs.getInt(KEY_CONCURRENCY, 2).coerceIn(1, 4)
         _outputTreeUri.value = prefs.getString(KEY_OUTPUT_TREE_URI, null)
@@ -129,6 +134,11 @@ object SettingsRepository {
     fun setSquircleEnabled(value: Boolean) {
         _squircleEnabled.value = value
         prefs.edit().putBoolean(KEY_SQUIRCLE, value).apply()
+    }
+
+    fun setBatteryPromptShown(value: Boolean) {
+        _batteryPromptShown.value = value
+        prefs.edit().putBoolean(KEY_BATTERY_PROMPT, value).apply()
     }
 
     fun setLiveUpdateEnabled(value: Boolean) {
