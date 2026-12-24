@@ -1,0 +1,184 @@
+package com.yule.morph.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.yule.morph.ui.UiMode
+import com.yule.morph.ui.components.MiuixPageScaffold
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+@Composable
+internal fun SettingsMiuix(
+    state: SettingsUiState,
+    actions: SettingsActions
+) {
+    MiuixPageScaffold(title = "设置") {
+        item(key = "ui_style") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                insideMargin = PaddingValues(16.dp)
+            ) {
+                BasicComponent(
+                    title = "界面风格",
+                    summary = if (state.uiMode == UiMode.Miuix) "当前：Miuix（HyperOS）" else "当前：Material 3 Expressive"
+                )
+                TabRow(
+                    listOf("Material", "Miuix"),
+                    if (state.uiMode == UiMode.Material) 0 else 1,
+                    { idx -> actions.onUiModeChange(if (idx == 0) UiMode.Material else UiMode.Miuix) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item(key = "appearance_title") { SmallTitle(text = "外观") }
+        item(key = "appearance") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                ArrowPreference(
+                    title = "深色模式",
+                    summary = listOf("跟随系统", "浅色", "深色")[listOf(-1, 0, 1).indexOf(state.darkModeOverride).coerceAtLeast(0)],
+                    onClick = actions.onPickDarkMode
+                )
+                SwitchPreference(
+                    title = "Monet 动态取色",
+                    summary = "跟随壁纸生成主题色板（当前 Miuix 模式）",
+                    checked = state.miuixMonetEnabled,
+                    onCheckedChange = actions.onMonetChange
+                )
+                ArrowPreference(
+                    title = "色板风格",
+                    summary = PALETTE_STYLE_OPTIONS.firstOrNull { it.first == state.paletteStyle }?.second
+                        ?: state.paletteStyle.name,
+                    onClick = actions.onPickPaletteStyle
+                )
+            }
+        }
+
+        if (!state.miuixMonetEnabled) {
+            item(key = "key_color_card") {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    insideMargin = PaddingValues(16.dp)
+                ) {
+                    BasicComponent(title = "主题色", summary = "点选颜色")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        KEY_COLOR_SWATCHES.take(4).forEach { argb ->
+                            MiuixColorDot(argb, state.miuixKeyColor == argb, actions.onKeyColorChange)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        KEY_COLOR_SWATCHES.drop(4).forEach { argb ->
+                            MiuixColorDot(argb, state.miuixKeyColor == argb, actions.onKeyColorChange)
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "glass_title") { SmallTitle(text = "材质与圆角") }
+        item(key = "glass") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                SwitchPreference(
+                    title = "背景毛玻璃",
+                    summary = if (state.shaderSupported) "Android 13+ 玻璃模糊材质" else "需 Android 13+，当前已降级",
+                    checked = state.backgroundBlurEnabled,
+                    onCheckedChange = actions.onBlurChange
+                )
+                SwitchPreference(
+                    title = "超椭圆圆角（Squircle）",
+                    summary = "连续曲率圆角轮廓",
+                    checked = state.squircleEnabled,
+                    onCheckedChange = actions.onSquircleChange
+                )
+            }
+        }
+
+        item(key = "conv_title") { SmallTitle(text = "转换") }
+        item(key = "conv") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                ArrowPreference(
+                    title = "最大并发任务数",
+                    summary = "${state.taskConcurrency} 个",
+                    onClick = actions.onPickConcurrency
+                )
+                ArrowPreference(
+                    title = "输出目录",
+                    summary = outputDirSummary(state.outputTreeUri),
+                    onClick = actions.onPickOutputDir
+                )
+                if (!state.outputTreeUri.isNullOrBlank()) {
+                    ArrowPreference(
+                        title = "恢复默认输出目录",
+                        summary = "改回音乐 / 图片 / Download 自动归类",
+                        onClick = actions.onResetOutputDir
+                    )
+                }
+            }
+        }
+
+        item(key = "about_title") { SmallTitle(text = "关于") }
+        item(key = "about") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                BasicComponent(title = "版本", summary = state.versionSummary)
+                BasicComponent(title = "开源许可", summary = "MITNC-1.0 · FFmpeg LGPL-2.1+")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixColorDot(argb: Int, selected: Boolean, onSelect: (Int) -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Color(argb))
+            .clickable { onSelect(argb) },
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
+        }
+    }
+}

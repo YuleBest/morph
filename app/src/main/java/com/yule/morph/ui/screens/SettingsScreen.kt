@@ -5,42 +5,99 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.yule.morph.BuildConfig
 import com.yule.morph.data.SettingsRepository
-import com.yule.morph.ui.components.MorphDropdown
-import com.yule.morph.ui.components.MorphPageScaffold
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.yule.morph.ui.LocalUiMode
+import com.yule.morph.ui.UiMode
+import com.yule.morph.ui.components.AppOptionSheet
+import com.yule.morph.ui.components.OptionPickerRequest
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
-@Composable
-fun SettingsScreen(
-    outerPadding: PaddingValues,
-    ambientBackground: Boolean,
-    onAmbientBackgroundChange: (Boolean) -> Unit
+internal data class SettingsUiState(
+    val uiMode: UiMode,
+    val darkModeOverride: Int,
+    val materialMonetEnabled: Boolean,
+    val materialSeedColor: Int,
+    val miuixMonetEnabled: Boolean,
+    val miuixKeyColor: Int,
+    val paletteStyle: ThemePaletteStyle,
+    val backgroundBlurEnabled: Boolean,
+    val squircleEnabled: Boolean,
+    val taskConcurrency: Int,
+    val outputTreeUri: String?,
+    val shaderSupported: Boolean
 ) {
+    val monetEnabledForCurrentMode: Boolean
+        get() = if (uiMode == UiMode.Material) materialMonetEnabled else miuixMonetEnabled
+
+    val currentKeyColor: Int
+        get() = if (uiMode == UiMode.Material) materialSeedColor else miuixKeyColor
+
+    val versionSummary: String =
+        "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · arm64-v8a · 纯本地离线"
+}
+
+internal class SettingsActions(
+    val onUiModeChange: (UiMode) -> Unit,
+    val onDarkModeChange: (Int) -> Unit,
+    val onPickDarkMode: () -> Unit,
+    val onMonetChange: (Boolean) -> Unit,
+    val onKeyColorChange: (Int) -> Unit,
+    val onPickPaletteStyle: () -> Unit,
+    val onBlurChange: (Boolean) -> Unit,
+    val onSquircleChange: (Boolean) -> Unit,
+    val onPickConcurrency: () -> Unit,
+    val onPickOutputDir: () -> Unit,
+    val onResetOutputDir: () -> Unit
+)
+
+internal val KEY_COLOR_SWATCHES: List<Int> = listOf(
+    0xFF6750A4.toInt(), // M3 经典紫
+    0xFF3482FF.toInt(), // 海盐蓝
+    0xFF0F766E.toInt(), // 深墨青
+    0xFF00897B.toInt(), // 青碧
+    0xFFE91E63.toInt(), // 品红
+    0xFFF44336.toInt(), // 朱红
+    0xFFFF6D00.toInt(), // 暖橙
+    0xFF546E7A.toInt()  // 蓝灰
+)
+
+internal val PALETTE_STYLE_OPTIONS: List<Pair<ThemePaletteStyle, String>> = listOf(
+    ThemePaletteStyle.TonalSpot to "柔和色调（Tonal Spot）",
+    ThemePaletteStyle.Neutral to "中性简约（Neutral）",
+    ThemePaletteStyle.Vibrant to "鲜明活泼（Vibrant）",
+    ThemePaletteStyle.Expressive to "表现力（Expressive）"
+)
+
+internal fun outputDirSummary(uri: String?): String =
+    if (uri.isNullOrBlank()) "自动分类（Music / Pictures / Download）"
+    else "自定义：" + (Uri.parse(uri).lastPathSegment ?: uri)
+
+@Composable
+fun SettingsScreen() {
+    val context = LocalContext.current
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
-    val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
+    val materialMonetEnabled by SettingsRepository.materialMonetEnabled.collectAsState()
+    val materialSeedColor by SettingsRepository.materialSeedColor.collectAsState()
+    val miuixMonetEnabled by SettingsRepository.miuixMonetEnabled.collectAsState()
+    val miuixKeyColor by SettingsRepository.miuixKeyColor.collectAsState()
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
     val backgroundBlurEnabled by SettingsRepository.backgroundBlurEnabled.collectAsState()
     val squircleEnabled by SettingsRepository.squircleEnabled.collectAsState()
     val taskConcurrency by SettingsRepository.taskConcurrency.collectAsState()
     val outputTreeUri by SettingsRepository.outputTreeUri.collectAsState()
-    val context = LocalContext.current
+    val uiMode = LocalUiMode.current
     val shaderSupported = isRuntimeShaderSupported()
+
+    var pickerRequest by remember { mutableStateOf<OptionPickerRequest?>(null) }
 
     val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
@@ -51,141 +108,73 @@ fun SettingsScreen(
         }
     }
 
-    val paletteOptions = listOf(
-        ThemePaletteStyle.TonalSpot to "柔和色调（Tonal Spot）",
-        ThemePaletteStyle.Neutral to "中性简约（Neutral）",
-        ThemePaletteStyle.Vibrant to "鲜明活泼（Vibrant）",
-        ThemePaletteStyle.Expressive to "表现力（Expressive）",
-        ThemePaletteStyle.Rainbow to "彩虹（Rainbow）",
-        ThemePaletteStyle.FruitSalad to "果缤纷（Fruit Salad）",
-        ThemePaletteStyle.Monochrome to "单色（Monochrome）"
+    val state = SettingsUiState(
+        uiMode = uiMode,
+        darkModeOverride = darkModeOverride,
+        materialMonetEnabled = materialMonetEnabled,
+        materialSeedColor = materialSeedColor,
+        miuixMonetEnabled = miuixMonetEnabled,
+        miuixKeyColor = miuixKeyColor,
+        paletteStyle = paletteStyle,
+        backgroundBlurEnabled = backgroundBlurEnabled,
+        squircleEnabled = squircleEnabled,
+        taskConcurrency = taskConcurrency,
+        outputTreeUri = outputTreeUri,
+        shaderSupported = shaderSupported
     )
 
-    MorphPageScaffold(
-        title = "设置",
-        outerPadding = outerPadding,
-        ambientBackground = ambientBackground
-    ) {
-        item(key = "appearance-title") { SmallTitle(text = "外观") }
-        item(key = "appearance") {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                insideMargin = PaddingValues(0.dp)
-            ) {
-                val darkModes = listOf(-1, 0, 1)
-                MorphDropdown(
+    val actions = remember(context, uiMode, taskConcurrency, paletteStyle) {
+        SettingsActions(
+            onUiModeChange = { SettingsRepository.setUiMode(it) },
+            onDarkModeChange = { SettingsRepository.setDarkModeOverride(it) },
+            onPickDarkMode = {
+                val labels = listOf("跟随系统", "浅色", "深色")
+                pickerRequest = OptionPickerRequest(
                     title = "深色模式",
-                    items = listOf("跟随系统", "浅色", "深色"),
-                    selectedIndex = darkModes.indexOf(darkModeOverride).coerceAtLeast(0),
-                    onSelectedIndexChange = { index ->
-                        SettingsRepository.setDarkModeOverride(darkModes.getOrElse(index) { -1 })
-                    }
+                    options = labels,
+                    selectedIndex = listOf(-1, 0, 1).indexOf(SettingsRepository.darkModeOverride.value).coerceAtLeast(0),
+                    onSelect = { idx -> SettingsRepository.setDarkModeOverride(listOf(-1, 0, 1)[idx]) }
                 )
-                SwitchPreference(
-                    title = "Monet 动态取色",
-                    summary = "根据系统壁纸生成主题色板（Android 12+）",
-                    checked = monetEnabled,
-                    onCheckedChange = { SettingsRepository.setMonetEnabled(it) }
-                )
-                MorphDropdown(
+            },
+            onMonetChange = { enabled ->
+                if (uiMode == UiMode.Material) SettingsRepository.setMaterialMonetEnabled(enabled)
+                else SettingsRepository.setMiuixMonetEnabled(enabled)
+            },
+            onKeyColorChange = { argb ->
+                if (uiMode == UiMode.Material) SettingsRepository.setMaterialSeedColor(argb)
+                else SettingsRepository.setMiuixKeyColor(argb)
+            },
+            onPickPaletteStyle = {
+                pickerRequest = OptionPickerRequest(
                     title = "色板风格",
-                    items = paletteOptions.map { it.second },
-                    selectedIndex = paletteOptions.indexOfFirst { it.first == paletteStyle }.coerceAtLeast(0),
-                    onSelectedIndexChange = { index ->
-                        paletteOptions.getOrNull(index)?.first?.let { SettingsRepository.setPaletteStyle(it) }
-                    }
+                    options = PALETTE_STYLE_OPTIONS.map { it.second },
+                    selectedIndex = PALETTE_STYLE_OPTIONS.indexOfFirst { it.first == paletteStyle }.coerceAtLeast(0),
+                    onSelect = { idx -> PALETTE_STYLE_OPTIONS.getOrNull(idx)?.first?.let { SettingsRepository.setPaletteStyle(it) } }
                 )
-                SwitchPreference(
-                    title = "超椭圆圆角（Squircle）",
-                    summary = "使用连续曲率圆角轮廓",
-                    checked = squircleEnabled,
-                    onCheckedChange = { SettingsRepository.setSquircleEnabled(it) }
-                )
-            }
-        }
-
-        item(key = "glass-title") { SmallTitle(text = "玻璃与模糊") }
-        item(key = "glass") {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                insideMargin = PaddingValues(0.dp)
-            ) {
-                SwitchPreference(
-                    title = "背景毛玻璃",
-                    summary = if (shaderSupported) "Android 13+ 玻璃模糊材质" else "需 Android 13+，当前已降级",
-                    checked = backgroundBlurEnabled,
-                    onCheckedChange = { SettingsRepository.setBackgroundBlurEnabled(it) }
-                )
-                SwitchPreference(
-                    title = "环境渐变底纹",
-                    summary = "默认关闭",
-                    checked = ambientBackground,
-                    onCheckedChange = onAmbientBackgroundChange
-                )
-            }
-        }
-
-        item(key = "conversion-title") { SmallTitle(text = "转换") }
-        item(key = "conversion") {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                insideMargin = PaddingValues(0.dp)
-            ) {
-                val concurrencyValues = listOf(1, 2, 3, 4)
-                MorphDropdown(
+            },
+            onBlurChange = { SettingsRepository.setBackgroundBlurEnabled(it) },
+            onSquircleChange = { SettingsRepository.setSquircleEnabled(it) },
+            onPickConcurrency = {
+                pickerRequest = OptionPickerRequest(
                     title = "最大并发任务数",
-                    summary = "同时处理的任务数",
-                    items = listOf("1 个（省电稳妥）", "2 个（推荐）", "3 个", "4 个（高性能设备）"),
+                    summary = "同时处理的转换任务数量",
+                    options = listOf("1 个（省电稳妥）", "2 个（推荐）", "3 个", "4 个（高性能设备）"),
                     selectedIndex = (taskConcurrency - 1).coerceIn(0, 3),
-                    onSelectedIndexChange = { index ->
-                        SettingsRepository.setTaskConcurrency(concurrencyValues.getOrElse(index) { 2 })
-                    }
+                    onSelect = { idx -> SettingsRepository.setTaskConcurrency(listOf(1, 2, 3, 4)[idx]) }
                 )
-                ArrowPreference(
-                    title = "输出目录",
-                    summary = if (outputTreeUri.isNullOrBlank()) {
-                        "自动分类（Music / Pictures / Download）"
-                    } else {
-                        "自定义目录：" + (Uri.parse(outputTreeUri).lastPathSegment ?: outputTreeUri.orEmpty())
-                    },
-                    onClick = { treeLauncher.launch(null) }
-                )
-                if (!outputTreeUri.isNullOrBlank()) {
-                    ArrowPreference(
-                        title = "恢复默认输出目录",
-                        summary = "改回系统音乐库 / 相册 / Download 自动归类保存",
-                        onClick = {
-                            SettingsRepository.setOutputTreeUri(null)
-                            Toast.makeText(context, "已恢复默认保存位置", Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                }
+            },
+            onPickOutputDir = { treeLauncher.launch(null) },
+            onResetOutputDir = {
+                SettingsRepository.setOutputTreeUri(null)
+                Toast.makeText(context, "已恢复默认保存位置", Toast.LENGTH_SHORT).show()
             }
-        }
-
-        item(key = "about-title") { SmallTitle(text = "关于") }
-        item(key = "about") {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                insideMargin = PaddingValues(0.dp)
-            ) {
-                BasicComponent(
-                    title = "版本",
-                    summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · arm64-v8a · 纯本地离线"
-                )
-                BasicComponent(
-                    title = "开源许可",
-                    summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · 其他见开源声明"
-                )
-            }
-        }
+        )
     }
+
+    when (uiMode) {
+        UiMode.Material -> SettingsMaterial(state = state, actions = actions)
+        UiMode.Miuix -> SettingsMiuix(state = state, actions = actions)
+    }
+
+    AppOptionSheet(request = pickerRequest, onDismiss = { pickerRequest = null })
 }

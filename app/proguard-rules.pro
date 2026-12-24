@@ -41,3 +41,6 @@
 -keep class org.yaml.snakeyaml.nodes.** { *; }
 -keep class org.commonmark.** { *; }
 -keep class org.jsoup.** { *; }
+
+# MaterialKolor (Poko annotations only)
+-dontwarn dev.drewhamilton.poko.**

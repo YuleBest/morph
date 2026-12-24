@@ -5,9 +5,11 @@ import android.os.Looper
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -24,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.yule.morph.conversion.TargetCatalog
 import com.yule.morph.data.SettingsRepository
@@ -41,11 +42,11 @@ import com.yule.morph.ui.screens.SettingsScreen
 import com.yule.morph.ui.screens.TasksScreen
 import com.yule.morph.ui.theme.LocalBackgroundBlurEnabled
 import com.yule.morph.ui.theme.MorphTheme
+import com.yule.morph.ui.theme.appBackgroundColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
@@ -54,18 +55,19 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
 @Composable
 fun MorphApp() {
     val context = LocalContext.current
+    val uiMode by SettingsRepository.uiMode.collectAsState()
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
-    val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
+    val materialMonetEnabled by SettingsRepository.materialMonetEnabled.collectAsState()
+    val materialSeedColor by SettingsRepository.materialSeedColor.collectAsState()
+    val miuixMonetEnabled by SettingsRepository.miuixMonetEnabled.collectAsState()
+    val miuixKeyColor by SettingsRepository.miuixKeyColor.collectAsState()
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
-    val colorSpec by SettingsRepository.colorSpec.collectAsState()
     val backgroundBlurEnabled by SettingsRepository.backgroundBlurEnabled.collectAsState()
-    val ambientBackgroundEnabled by SettingsRepository.ambientBackgroundEnabled.collectAsState()
     val squircleEnabled by SettingsRepository.squircleEnabled.collectAsState()
     val sharedPayload by SharedInputBus.payload.collectAsState()
 
@@ -73,14 +75,18 @@ fun MorphApp() {
     val effectiveBlurEnabled = backgroundBlurEnabled && runtimeShaderSupported
 
     CompositionLocalProvider(
+        LocalUiMode provides uiMode,
         LocalBackgroundBlurEnabled provides effectiveBlurEnabled,
         LocalSquircleEnabled provides squircleEnabled
     ) {
         MorphTheme(
+            uiMode = uiMode,
             darkModeOverride = darkModeOverride,
-            monetEnabled = monetEnabled,
-            paletteStyle = paletteStyle,
-            colorSpec = colorSpec
+            materialMonetEnabled = materialMonetEnabled,
+            materialSeedColor = materialSeedColor,
+            miuixMonetEnabled = miuixMonetEnabled,
+            miuixKeyColor = miuixKeyColor,
+            paletteStyle = paletteStyle
         ) {
             val rootBackStack = rememberNavBackStack<Route>(Route.Main)
             var selectedMainTabIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -96,7 +102,6 @@ fun MorphApp() {
                 selectedMainTabIndex = tab.ordinal
             }
 
-            // Shared files from other apps: detect formats and jump straight to recommendations.
             LaunchedEffect(sharedPayload?.id) {
                 val payload = sharedPayload ?: return@LaunchedEffect
                 val inputs = withContext(Dispatchers.IO) { payload.uris.map { FileActions.fromUri(context, it) } }
@@ -114,7 +119,7 @@ fun MorphApp() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MiuixTheme.colorScheme.surface)
+                    .background(appBackgroundColor())
             ) {
                 NavDisplay(
                     backStack = rootBackStack,
@@ -132,7 +137,6 @@ fun MorphApp() {
                         MainTabsScaffold(
                             selectedTabIndex = selectedMainTabIndex,
                             onSelectedTabChange = { selectedMainTabIndex = it },
-                            ambientBackgroundEnabled = ambientBackgroundEnabled,
                             onNavigateToConvert = { presetId, inputs ->
                                 rootBackStack.add(Route.ConvertSetup(presetId, inputs))
                             },
@@ -143,7 +147,6 @@ fun MorphApp() {
                         ConvertSetupScreen(
                             targetPresetId = route.targetPresetId,
                             initialInputs = route.inputs,
-                            ambientBackground = ambientBackgroundEnabled,
                             onBack = { if (rootBackStack.size > 1) rootBackStack.removeAt(rootBackStack.lastIndex) },
                             onStarted = {
                                 popToMainAndSelectTab(MorphTab.TASKS)
@@ -162,7 +165,6 @@ fun MorphApp() {
 private fun MainTabsScaffold(
     selectedTabIndex: Int,
     onSelectedTabChange: (Int) -> Unit,
-    ambientBackgroundEnabled: Boolean,
     onNavigateToConvert: (String, List<InputFileInfo>) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -174,7 +176,8 @@ private fun MainTabsScaffold(
     val visitedTabs = remember { mutableStateListOf(initialTab) }
     val coroutineScope = rememberCoroutineScope()
     var pagerJob by remember { mutableStateOf<Job?>(null) }
-    val backgroundBlurEnabled = LocalBackgroundBlurEnabled.current
+    val isMiuix = LocalUiMode.current == UiMode.Miuix
+    val backgroundBlurEnabled = LocalBackgroundBlurEnabled.current && isMiuix
     val hostBackdrop = rememberBlurBackdrop(backgroundBlurEnabled)
 
     val selectTab: (MorphTab) -> Unit = { tab ->
@@ -203,23 +206,16 @@ private fun MainTabsScaffold(
         }
     }
 
-    Scaffold(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            MorphBottomBar(
-                selectedTab = MorphTab.entries.getOrElse(selectedTabIndex) { MorphTab.CONVERT },
-                onSelectTab = { tab -> selectTab(tab) },
-                backdrop = hostBackdrop
-            )
-        }
-    ) { outerPadding ->
+            .background(appBackgroundColor())
+            .imePadding()
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .then(if (hostBackdrop != null) Modifier.layerBackdrop(hostBackdrop) else Modifier)
         ) {
             HorizontalPager(
@@ -232,22 +228,18 @@ private fun MainTabsScaffold(
                 if (tab !in visitedTabs) return@HorizontalPager
                 when (tab) {
                     MorphTab.CONVERT -> HomeScreen(
-                        outerPadding = outerPadding,
-                        ambientBackground = ambientBackgroundEnabled,
                         onNavigateToConvert = onNavigateToConvert,
                         onShowMessage = onShowMessage
                     )
-                    MorphTab.TASKS -> TasksScreen(
-                        outerPadding = outerPadding,
-                        ambientBackground = ambientBackgroundEnabled
-                    )
-                    MorphTab.SETTINGS -> SettingsScreen(
-                        outerPadding = outerPadding,
-                        ambientBackground = ambientBackgroundEnabled,
-                        onAmbientBackgroundChange = { SettingsRepository.setAmbientBackgroundEnabled(it) }
-                    )
+                    MorphTab.TASKS -> TasksScreen()
+                    MorphTab.SETTINGS -> SettingsScreen()
                 }
             }
         }
+        MorphBottomBar(
+            selectedTab = MorphTab.entries.getOrElse(selectedTabIndex) { MorphTab.CONVERT },
+            onSelectTab = { tab -> selectTab(tab) },
+            backdrop = hostBackdrop
+        )
     }
 }
