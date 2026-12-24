@@ -142,7 +142,7 @@ internal fun SettingsMaterial(
                     index = if (state.monetEnabledForCurrentMode) 1 else 2,
                     count = colorCount,
                     title = "色板风格",
-                    selectedLabel = state.paletteStyle.name,
+                    selectedLabel = PALETTE_STYLE_OPTIONS.firstOrNull { it.first == state.paletteStyle }?.second?.substringBefore("（") ?: state.paletteStyle.name,
                     onClick = actions.onPickPaletteStyle
                 )
             }

@@ -107,7 +107,7 @@ fun M3SegmentedItem(
     }
     androidx.compose.material3.SegmentedListItem(
         onClick = effectiveOnClick,
-        enabled = enabled && onClick != null,
+        enabled = enabled,
         shapes = m3SegmentedShapes(index, count),
         modifier = modifier,
         colors = m3SegmentedColors(containerColor ?: MaterialTheme.colorScheme.surfaceBright),

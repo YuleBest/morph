@@ -86,22 +86,27 @@ internal fun HomeMaterial(
                 }
             } else {
                 itemsIndexed(state.searchResults, key = { _, p -> "search_${p.id}" }) { index, preset ->
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        M3SegmentedItem(
-                            index = index,
-                            count = state.searchResults.size,
-                            title = preset.label,
-                            summary = preset.shortName,
-                            onClick = { actions.onOpenPreset(preset.id) },
-                            trailing = {
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        )
+                    Column {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            M3SegmentedItem(
+                                index = index,
+                                count = state.searchResults.size,
+                                title = preset.label,
+                                summary = preset.shortName,
+                                onClick = { actions.onOpenPreset(preset.id) },
+                                trailing = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            )
+                        }
+                        if (index < state.searchResults.lastIndex) {
+                            Spacer(Modifier.height(androidx.compose.material3.ListItemDefaults.SegmentedGap))
+                        }
                     }
                 }
             }
@@ -208,22 +213,27 @@ private fun LazyListScope.m3HomeToolGroup(
 ) {
     item(key = "group_header_${group.title}") { M3SectionHeader(title = group.title) }
     itemsIndexed(group.items, key = { _, entry -> "${group.title}_${entry.title}" }) { index, entry ->
-        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-            M3SegmentedItem(
-                index = index,
-                count = group.items.size,
-                title = entry.title,
-                summary = entry.summary.ifBlank { null },
-                onClick = { onOpenPreset(entry.presetId) },
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            )
+        Column {
+            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                M3SegmentedItem(
+                    index = index,
+                    count = group.items.size,
+                    title = entry.title,
+                    summary = entry.summary.ifBlank { null },
+                    onClick = { onOpenPreset(entry.presetId) },
+                    trailing = {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
+            if (index < group.items.lastIndex) {
+                Spacer(Modifier.height(androidx.compose.material3.ListItemDefaults.SegmentedGap))
+            }
         }
     }
 }
