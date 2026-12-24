@@ -32,6 +32,7 @@ import com.materialkolor.scheme.SchemeExpressive
 import com.materialkolor.scheme.SchemeNeutral
 import com.materialkolor.scheme.SchemeTonalSpot
 import com.materialkolor.scheme.SchemeVibrant
+import com.yule.morph.ui.FontOption
 import com.yule.morph.ui.LocalUiMode
 import com.yule.morph.ui.UiMode
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -70,6 +71,11 @@ fun MorphTheme(
     miuixMonetEnabled: Boolean = false,
     miuixKeyColor: Int = 0xFF3482FF.toInt(),
     paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TonalSpot,
+    fontOption: FontOption = FontOption.GOOGLE_SANS_FLEX,
+    customFontPath: String = "",
+    monoFontEnabled: Boolean = false,
+    monoFontCustom: Boolean = false,
+    monoFontCustomPath: String = "",
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -78,6 +84,9 @@ fun MorphTheme(
         1 -> true
         else -> systemDark
     }
+
+    val uiFontFamily = rememberAppUiFontFamily(fontOption, customFontPath)
+    val monoFontFamily = rememberAppMonoFontFamily(monoFontEnabled, monoFontCustom, monoFontCustomPath)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -102,11 +111,12 @@ fun MorphTheme(
             MaterialExpressiveTheme(
                 colorScheme = m3Scheme.animateColorsAsState(),
                 motionScheme = MotionScheme.expressive(),
-                typography = MorphM3Typography
+                typography = typographyWithFont(MorphM3Typography, uiFontFamily)
             ) {
                 CompositionLocalProvider(
                     LocalUiMode provides UiMode.Material,
-                    LocalMorphDark provides isDark
+                    LocalMorphDark provides isDark,
+                    LocalMonoFontFamily provides monoFontFamily
                 ) {
                     content()
                 }
@@ -133,10 +143,15 @@ fun MorphTheme(
                     isDark = isDark
                 )
             }
-            MiuixTheme(controller = controller) {
+            val baseMiuixTextStyles = MiuixTheme.textStyles
+            MiuixTheme(
+                controller = controller,
+                textStyles = miuixTextStylesWithFont(baseMiuixTextStyles, uiFontFamily)
+            ) {
                 CompositionLocalProvider(
                     LocalUiMode provides UiMode.Miuix,
-                    LocalMorphDark provides isDark
+                    LocalMorphDark provides isDark,
+                    LocalMonoFontFamily provides monoFontFamily
                 ) {
                     content()
                 }

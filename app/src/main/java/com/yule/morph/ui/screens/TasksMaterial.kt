@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.JobStatus
 import com.yule.morph.ui.components.M3SectionHeader
+import com.yule.morph.ui.theme.LocalMonoFontFamily
 import com.yule.morph.ui.components.M3SegmentedControl
 import com.yule.morph.ui.components.MaterialPageScaffold
 
@@ -75,7 +76,7 @@ internal fun TasksMaterial(
                         FilterChip(
                             selected = state.effectiveFormatTag == tag,
                             onClick = { actions.onFormatTagChange(tag) },
-                            label = { Text(tag) }
+                            label = { Text(tag, fontFamily = LocalMonoFontFamily.current) }
                         )
                     }
                 }
@@ -161,7 +162,7 @@ private fun M3TaskCard(
             Spacer(Modifier.width(12.dp))
             Text(
                 text = taskStatusLabel(task),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = LocalMonoFontFamily.current),
                 color = statusColor
             )
         }
@@ -190,7 +191,7 @@ private fun M3TaskCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = detail,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalMonoFontFamily.current),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

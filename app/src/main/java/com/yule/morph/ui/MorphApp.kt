@@ -76,6 +76,11 @@ fun MorphApp() {
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
     val backgroundBlurEnabled by SettingsRepository.backgroundBlurEnabled.collectAsState()
     val squircleEnabled by SettingsRepository.squircleEnabled.collectAsState()
+    val fontOption by SettingsRepository.fontOption.collectAsState()
+    val customFontPath by SettingsRepository.customFontPath.collectAsState()
+    val monoFontEnabled by SettingsRepository.monoFontEnabled.collectAsState()
+    val monoFontCustom by SettingsRepository.monoFontCustom.collectAsState()
+    val monoFontCustomPath by SettingsRepository.monoFontPath.collectAsState()
     val sharedPayload by SharedInputBus.payload.collectAsState()
 
     val runtimeShaderSupported = isRuntimeShaderSupported()
@@ -93,7 +98,12 @@ fun MorphApp() {
             materialSeedColor = materialSeedColor,
             miuixMonetEnabled = miuixMonetEnabled,
             miuixKeyColor = miuixKeyColor,
-            paletteStyle = paletteStyle
+            paletteStyle = paletteStyle,
+            fontOption = fontOption,
+            customFontPath = customFontPath,
+            monoFontEnabled = monoFontEnabled,
+            monoFontCustom = monoFontCustom,
+            monoFontCustomPath = monoFontCustomPath
         ) {
             val rootBackStack = rememberNavBackStack<Route>(Route.Main)
             var selectedMainTabIndex by rememberSaveable { mutableIntStateOf(0) }

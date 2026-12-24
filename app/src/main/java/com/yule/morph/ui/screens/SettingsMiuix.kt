@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.yule.morph.ui.FontOption
 import com.yule.morph.ui.UiMode
 import com.yule.morph.ui.components.MiuixPageScaffold
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -104,6 +105,44 @@ internal fun SettingsMiuix(
                         KEY_COLOR_SWATCHES.drop(4).forEach { argb ->
                             MiuixColorDot(argb, state.miuixKeyColor == argb, actions.onKeyColorChange)
                         }
+                    }
+                }
+            }
+        }
+
+        item(key = "font_title") { SmallTitle(text = "字体") }
+        item(key = "font_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                val fontLabel = when (state.fontOption) {
+                    FontOption.GOOGLE_SANS_FLEX -> "Google Sans Flex（内置可变字体）"
+                    FontOption.SYSTEM -> "系统默认"
+                    FontOption.CUSTOM -> "自定义：" + state.customFontName.ifBlank { "未选择文件" }
+                }
+                ArrowPreference(title = "主字体", summary = fontLabel, onClick = actions.onPickFontOption)
+                if (state.fontOption == FontOption.CUSTOM) {
+                    ArrowPreference(title = "更换自定义字体 (.ttf)", summary = "选择 TTF 字体文件", onClick = actions.onPickCustomFont)
+                }
+                SwitchPreference(
+                    title = "启用等宽字体",
+                    summary = "应用于文件大小、路径、进度与格式标签",
+                    checked = state.monoFontEnabled,
+                    onCheckedChange = actions.onMonoEnabledChange
+                )
+                if (state.monoFontEnabled) {
+                    ArrowPreference(
+                        title = "等宽字体来源",
+                        summary = if (state.monoFontCustom) "自定义 TTF" else "系统等宽字体",
+                        onClick = actions.onPickMonoSource
+                    )
+                    if (state.monoFontCustom) {
+                        ArrowPreference(
+                            title = "自定义等宽字体 (.ttf)",
+                            summary = state.monoFontName.ifBlank { "点击选择 .ttf 文件" },
+                            onClick = actions.onPickMonoFont
+                        )
                     }
                 }
             }

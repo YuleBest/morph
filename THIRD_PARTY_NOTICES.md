@@ -29,3 +29,4 @@ Morph 应用自身代码依据根目录 `LICENSE`（MIT + NO CLAUDE License, `MI
 - **jsoup**（`org.jsoup:jsoup:1.24.1`）：MIT License — https://jsoup.org/
 - **SnakeYAML**（`org.yaml:snakeyaml:2.7`，使用 `SafeConstructor` 解析）：Apache License 2.0 — https://bitbucket.org/snakeyaml/snakeyaml
 - **kotlinx.serialization**：Apache License 2.0
+- **Google Sans Flex**（内置可变字体文件 `app/src/main/res/font/google_sans_flex.ttf`，来自 Google Fonts 官方仓库 `ofl/googlesansflex`，未修改原版 TTF；许可证文本随包置于 `assets/fonts/GoogleSansFlex-OFL.txt`）：**SIL Open Font License 1.1** — https://github.com/google/fonts/tree/main/ofl/googlesansflex

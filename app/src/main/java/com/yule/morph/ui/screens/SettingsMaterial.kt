@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.yule.morph.ui.FontOption
 import com.yule.morph.ui.UiMode
 import com.yule.morph.ui.components.M3ChoiceBlock
 import com.yule.morph.ui.components.M3SectionHeader
@@ -145,6 +146,74 @@ internal fun SettingsMaterial(
                     selectedLabel = PALETTE_STYLE_OPTIONS.firstOrNull { it.first == state.paletteStyle }?.second?.substringBefore("（") ?: state.paletteStyle.name,
                     onClick = actions.onPickPaletteStyle
                 )
+            }
+        }
+
+        // 字体与等宽排版
+        item(key = "font_header") { M3SectionHeader("字体") }
+        item(key = "font_group") {
+            val fontOptionLabel = when (state.fontOption) {
+                FontOption.GOOGLE_SANS_FLEX -> "Google Sans Flex"
+                FontOption.SYSTEM -> "系统默认"
+                FontOption.CUSTOM -> "自定义"
+            }
+            val fontOptionSummary = when (state.fontOption) {
+                FontOption.GOOGLE_SANS_FLEX -> "内置可变字体（连续字重、字宽与圆度轴）"
+                FontOption.SYSTEM -> "使用系统默认界面字体"
+                FontOption.CUSTOM -> state.customFontName.ifBlank { "尚未选择 .ttf 文件（暂用内置字体）" }
+            }
+            val totalRows = (if (state.fontOption == FontOption.CUSTOM) 3 else 2) +
+                (if (state.monoFontEnabled) (if (state.monoFontCustom) 2 else 1) else 0)
+            var ri = 0
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+            ) {
+                M3SegmentedChoiceItem(
+                    index = ri++,
+                    count = totalRows,
+                    title = "主字体",
+                    selectedLabel = fontOptionLabel,
+                    summary = fontOptionSummary,
+                    onClick = actions.onPickFontOption
+                )
+                if (state.fontOption == FontOption.CUSTOM) {
+                    M3SegmentedItem(
+                        index = ri++,
+                        count = totalRows,
+                        title = "更换自定义字体 (.ttf)",
+                        summary = "选择 TTF 字体文件（也兼容 OTF）",
+                        onClick = actions.onPickCustomFont
+                    )
+                }
+                M3SegmentedSwitchItem(
+                    index = ri++,
+                    count = totalRows,
+                    title = "启用等宽字体",
+                    summary = "应用于文件大小、路径、进度百分比与格式标签",
+                    checked = state.monoFontEnabled,
+                    onCheckedChange = actions.onMonoEnabledChange
+                )
+                if (state.monoFontEnabled) {
+                    M3SegmentedChoiceItem(
+                        index = ri++,
+                        count = totalRows,
+                        title = "等宽字体来源",
+                        selectedLabel = if (state.monoFontCustom) "自定义" else "系统等宽",
+                        onClick = actions.onPickMonoSource
+                    )
+                    if (state.monoFontCustom) {
+                        M3SegmentedItem(
+                            index = ri++,
+                            count = totalRows,
+                            title = "自定义等宽字体 (.ttf)",
+                            summary = state.monoFontName.ifBlank { "点击选择 .ttf 文件" },
+                            onClick = actions.onPickMonoFont
+                        )
+                    }
+                }
             }
         }
 

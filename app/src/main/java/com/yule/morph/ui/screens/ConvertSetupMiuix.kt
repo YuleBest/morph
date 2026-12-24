@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yule.morph.ui.components.MiuixPageScaffold
+import com.yule.morph.ui.theme.LocalMonoFontFamily
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -153,7 +154,7 @@ internal fun ConvertSetupMiuix(
                         )
                         Text(
                             text = f.sizeText,
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = MiuixTheme.textStyles.footnote2.copy(fontFamily = LocalMonoFontFamily.current),
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
@@ -268,7 +269,7 @@ private fun MiuixTargetChip(text: String, selected: Boolean, onClick: () -> Unit
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote1,
+            style = MiuixTheme.textStyles.footnote1.copy(fontFamily = LocalMonoFontFamily.current),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
         )

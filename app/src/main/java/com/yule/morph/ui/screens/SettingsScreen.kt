@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.yule.morph.BuildConfig
+import com.yule.morph.ui.FontOption
+import com.yule.morph.ui.theme.copyCustomFontToInternal
 import com.yule.morph.data.SettingsRepository
 import com.yule.morph.ui.LocalUiMode
 import com.yule.morph.ui.UiMode
@@ -45,7 +47,12 @@ internal data class SettingsUiState(
     val liveUpdateEnabled: Boolean,
     val liveUpdateSupported: Boolean,
     val canPostPromoted: Boolean,
-    val ignoringBatteryOptimizations: Boolean
+    val ignoringBatteryOptimizations: Boolean,
+    val fontOption: FontOption,
+    val customFontName: String,
+    val monoFontEnabled: Boolean,
+    val monoFontCustom: Boolean,
+    val monoFontName: String
 ) {
     val monetEnabledForCurrentMode: Boolean
         get() = if (uiMode == UiMode.Material) materialMonetEnabled else miuixMonetEnabled
@@ -70,6 +77,11 @@ internal class SettingsActions(
     val onOpenLiveUpdateSettings: () -> Unit,
     val onRequestIgnoreBattery: () -> Unit,
     val onOpenAppBatterySettings: () -> Unit,
+    val onPickFontOption: () -> Unit,
+    val onPickCustomFont: () -> Unit,
+    val onMonoEnabledChange: (Boolean) -> Unit,
+    val onPickMonoSource: () -> Unit,
+    val onPickMonoFont: () -> Unit,
     val onPickConcurrency: () -> Unit,
     val onPickOutputDir: () -> Unit,
     val onResetOutputDir: () -> Unit
@@ -115,12 +127,44 @@ fun SettingsScreen() {
     val shaderSupported = isRuntimeShaderSupported()
     val resumeTick = rememberOnResumeTick()
     val ignoringBattery = remember(resumeTick) { isIgnoringBatteryOptimizations(context) }
+    val fontOption by SettingsRepository.fontOption.collectAsState()
+    val customFontName by SettingsRepository.customFontName.collectAsState()
+    val monoFontEnabled by SettingsRepository.monoFontEnabled.collectAsState()
+    val monoFontCustom by SettingsRepository.monoFontCustom.collectAsState()
+    val monoFontName by SettingsRepository.monoFontName.collectAsState()
     val liveUpdateSupported = Build.VERSION.SDK_INT >= 36
     val canPostPromoted = remember(resumeTick, liveUpdateSupported) {
         liveUpdateSupported && NotificationManagerCompat.from(context).canPostPromotedNotifications()
     }
 
     var pickerRequest by remember { mutableStateOf<OptionPickerRequest?>(null) }
+    val uiTtfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val copied = copyCustomFontToInternal(context, uri, "ui_custom.ttf")
+            if (copied != null) {
+                SettingsRepository.setCustomFont(copied.first.absolutePath, copied.second)
+                SettingsRepository.setFontOption(FontOption.CUSTOM)
+                Toast.makeText(context, "自定义字体已应用", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "字体文件无效或无法解析，未更改", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val monoTtfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            val copied = copyCustomFontToInternal(context, uri, "mono_custom.ttf")
+            if (copied != null) {
+                SettingsRepository.setMonoFont(copied.first.absolutePath, copied.second)
+                SettingsRepository.setMonoFontCustom(true)
+                SettingsRepository.setMonoFontEnabled(true)
+                Toast.makeText(context, "自定义等宽字体已应用", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "字体文件无效或无法解析，未更改", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val launchFontPicker: () -> Unit = { uiTtfLauncher.launch(arrayOf("*/*")) }
+    val launchMonoFontPickerDirect: () -> Unit = { monoTtfLauncher.launch(arrayOf("*/*")) }
 
     val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
@@ -147,10 +191,15 @@ fun SettingsScreen() {
         liveUpdateEnabled = liveUpdateEnabled,
         liveUpdateSupported = liveUpdateSupported,
         canPostPromoted = canPostPromoted,
-        ignoringBatteryOptimizations = ignoringBattery
+        ignoringBatteryOptimizations = ignoringBattery,
+        fontOption = fontOption,
+        customFontName = customFontName,
+        monoFontEnabled = monoFontEnabled,
+        monoFontCustom = monoFontCustom,
+        monoFontName = monoFontName
     )
 
-    val actions = remember(context, uiMode, taskConcurrency, paletteStyle, canPostPromoted) {
+    val actions = remember(context, uiMode, taskConcurrency, paletteStyle, canPostPromoted, fontOption, monoFontCustom, launchFontPicker, launchMonoFontPickerDirect) {
         SettingsActions(
             onUiModeChange = { SettingsRepository.setUiMode(it) },
             onDarkModeChange = { SettingsRepository.setDarkModeOverride(it) },
@@ -209,6 +258,42 @@ fun SettingsScreen() {
             },
             onRequestIgnoreBattery = { requestIgnoreBatteryOptimizations(context) },
             onOpenAppBatterySettings = { openVendorBackgroundSettings(context) },
+            onPickFontOption = {
+                pickerRequest = OptionPickerRequest(
+                    title = "主字体",
+                    summary = "Google Sans Flex 为内置可变字体，支持连续字重轴",
+                    options = listOf("Google Sans Flex（内置）", "系统默认", "自定义 TTF 字体"),
+                    selectedIndex = when (fontOption) {
+                        FontOption.GOOGLE_SANS_FLEX -> 0
+                        FontOption.SYSTEM -> 1
+                        FontOption.CUSTOM -> 2
+                    },
+                    onSelect = { idx ->
+                        when (idx) {
+                            0 -> SettingsRepository.setFontOption(FontOption.GOOGLE_SANS_FLEX)
+                            1 -> SettingsRepository.setFontOption(FontOption.SYSTEM)
+                            else -> launchFontPicker()
+                        }
+                    }
+                )
+            },
+            onPickCustomFont = { launchFontPicker() },
+            onMonoEnabledChange = { SettingsRepository.setMonoFontEnabled(it) },
+            onPickMonoSource = {
+                pickerRequest = OptionPickerRequest(
+                    title = "等宽字体来源",
+                    options = listOf("系统等宽字体（Monospace）", "自定义 TTF 字体"),
+                    selectedIndex = if (monoFontCustom) 1 else 0,
+                    onSelect = { idx ->
+                        if (idx == 0) {
+                            SettingsRepository.setMonoFontCustom(false)
+                        } else {
+                            launchMonoFontPickerDirect()
+                        }
+                    }
+                )
+            },
+            onPickMonoFont = { monoTtfLauncher.launch(arrayOf("*/*")) },
             onPickOutputDir = { treeLauncher.launch(null) },
             onResetOutputDir = {
                 SettingsRepository.setOutputTreeUri(null)

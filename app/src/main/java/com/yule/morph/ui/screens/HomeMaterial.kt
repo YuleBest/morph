@@ -44,6 +44,7 @@ import com.yule.morph.ui.components.LongPressToolMenuRow
 import com.yule.morph.ui.components.M3SectionHeader
 import com.yule.morph.ui.components.M3SegmentedItem
 import com.yule.morph.ui.components.MaterialPageScaffold
+import com.yule.morph.ui.theme.LocalMonoFontFamily
 
 @Composable
 internal fun HomeMaterial(
@@ -202,7 +203,7 @@ internal fun HomeMaterial(
                     FilterChip(
                         selected = false,
                         onClick = { actions.onOpenPreset(preset.id) },
-                        label = { Text(preset.shortName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        label = { Text(preset.shortName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = LocalMonoFontFamily.current) }
                     )
                 }
             }

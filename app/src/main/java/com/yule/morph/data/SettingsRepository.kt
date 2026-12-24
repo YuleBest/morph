@@ -2,6 +2,7 @@ package com.yule.morph.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.yule.morph.ui.FontOption
 import com.yule.morph.ui.UiMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,13 @@ object SettingsRepository {
     private const val KEY_LIVE_UPDATE = "live_update_enabled"
     private const val KEY_BATTERY_PROMPT = "battery_prompt_shown"
     private const val KEY_FAVORITE_TOOLS = "favorite_tool_titles"
+    private const val KEY_FONT_OPTION = "font_option"
+    private const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
+    private const val KEY_CUSTOM_FONT_NAME = "custom_font_name"
+    private const val KEY_MONO_ENABLED = "mono_font_enabled"
+    private const val KEY_MONO_CUSTOM = "mono_font_custom"
+    private const val KEY_MONO_FONT_PATH = "mono_font_path"
+    private const val KEY_MONO_FONT_NAME = "mono_font_name"
     private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
 
     const val DEFAULT_MATERIAL_SEED: Int = 0xFF6750A4.toInt()
@@ -57,6 +65,27 @@ object SettingsRepository {
     private val _squircleEnabled = MutableStateFlow(true)
     val squircleEnabled: StateFlow<Boolean> = _squircleEnabled.asStateFlow()
 
+    private val _fontOption = MutableStateFlow(FontOption.GOOGLE_SANS_FLEX)
+    val fontOption: StateFlow<FontOption> = _fontOption.asStateFlow()
+
+    private val _customFontPath = MutableStateFlow("")
+    val customFontPath: StateFlow<String> = _customFontPath.asStateFlow()
+
+    private val _customFontName = MutableStateFlow("")
+    val customFontName: StateFlow<String> = _customFontName.asStateFlow()
+
+    private val _monoFontEnabled = MutableStateFlow(false)
+    val monoFontEnabled: StateFlow<Boolean> = _monoFontEnabled.asStateFlow()
+
+    private val _monoFontCustom = MutableStateFlow(false)
+    val monoFontCustom: StateFlow<Boolean> = _monoFontCustom.asStateFlow()
+
+    private val _monoFontPath = MutableStateFlow("")
+    val monoFontPath: StateFlow<String> = _monoFontPath.asStateFlow()
+
+    private val _monoFontName = MutableStateFlow("")
+    val monoFontName: StateFlow<String> = _monoFontName.asStateFlow()
+
     private val _favoriteToolTitles = MutableStateFlow<List<String>>(emptyList())
     val favoriteToolTitles: StateFlow<List<String>> = _favoriteToolTitles.asStateFlow()
 
@@ -85,6 +114,13 @@ object SettingsRepository {
         _squircleEnabled.value = prefs.getBoolean(KEY_SQUIRCLE, true)
         _batteryPromptShown.value = prefs.getBoolean(KEY_BATTERY_PROMPT, false)
         _favoriteToolTitles.value = parseFavoriteTitles(prefs.getString(KEY_FAVORITE_TOOLS, null))
+        _fontOption.value = FontOption.fromValue(prefs.getString(KEY_FONT_OPTION, FontOption.GOOGLE_SANS_FLEX.value))
+        _customFontPath.value = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: ""
+        _customFontName.value = prefs.getString(KEY_CUSTOM_FONT_NAME, "") ?: ""
+        _monoFontEnabled.value = prefs.getBoolean(KEY_MONO_ENABLED, false)
+        _monoFontCustom.value = prefs.getBoolean(KEY_MONO_CUSTOM, false)
+        _monoFontPath.value = prefs.getString(KEY_MONO_FONT_PATH, "") ?: ""
+        _monoFontName.value = prefs.getString(KEY_MONO_FONT_NAME, "") ?: ""
         _liveUpdateEnabled.value = prefs.getBoolean(KEY_LIVE_UPDATE, true)
         _taskConcurrency.value = prefs.getInt(KEY_CONCURRENCY, 2).coerceIn(1, 4)
         _outputTreeUri.value = prefs.getString(KEY_OUTPUT_TREE_URI, null)
@@ -139,6 +175,33 @@ object SettingsRepository {
     fun setSquircleEnabled(value: Boolean) {
         _squircleEnabled.value = value
         prefs.edit().putBoolean(KEY_SQUIRCLE, value).apply()
+    }
+
+    fun setFontOption(value: FontOption) {
+        _fontOption.value = value
+        prefs.edit().putString(KEY_FONT_OPTION, value.value).apply()
+    }
+
+    fun setCustomFont(path: String, displayName: String) {
+        _customFontPath.value = path
+        _customFontName.value = displayName
+        prefs.edit().putString(KEY_CUSTOM_FONT_PATH, path).putString(KEY_CUSTOM_FONT_NAME, displayName).apply()
+    }
+
+    fun setMonoFontEnabled(value: Boolean) {
+        _monoFontEnabled.value = value
+        prefs.edit().putBoolean(KEY_MONO_ENABLED, value).apply()
+    }
+
+    fun setMonoFontCustom(value: Boolean) {
+        _monoFontCustom.value = value
+        prefs.edit().putBoolean(KEY_MONO_CUSTOM, value).apply()
+    }
+
+    fun setMonoFont(path: String, displayName: String) {
+        _monoFontPath.value = path
+        _monoFontName.value = displayName
+        prefs.edit().putString(KEY_MONO_FONT_PATH, path).putString(KEY_MONO_FONT_NAME, displayName).apply()
     }
 
     fun toggleFavoriteTool(title: String) {

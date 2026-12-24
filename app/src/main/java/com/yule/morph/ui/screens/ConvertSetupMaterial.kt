@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yule.morph.ui.components.M3ChoiceBlock
+import com.yule.morph.ui.theme.LocalMonoFontFamily
 import com.yule.morph.ui.components.M3ExpressiveSwitch
 import com.yule.morph.ui.components.M3SectionHeader
 import com.yule.morph.ui.components.MaterialPageScaffold
@@ -127,7 +128,7 @@ internal fun ConvertSetupMaterial(
                         FilterChip(
                             selected = option.id == state.batchPresetId,
                             onClick = { actions.onSelectBatchPreset(option.id) },
-                            label = { Text(option.shortName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            label = { Text(option.shortName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = LocalMonoFontFamily.current) }
                         )
                     }
                 }
@@ -172,7 +173,7 @@ internal fun ConvertSetupMaterial(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = f.sizeText,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalMonoFontFamily.current),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

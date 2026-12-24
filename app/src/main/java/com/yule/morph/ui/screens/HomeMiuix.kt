@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.yule.morph.ui.components.LongPressToolMenuRow
 import com.yule.morph.ui.components.MiuixPageScaffold
+import com.yule.morph.ui.theme.LocalMonoFontFamily
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -137,7 +138,7 @@ internal fun HomeMiuix(
                     ) {
                         Text(
                             text = preset.shortName,
-                            style = MiuixTheme.textStyles.body2,
+                            style = MiuixTheme.textStyles.body2.copy(fontFamily = LocalMonoFontFamily.current),
                             color = MiuixTheme.colorScheme.onSurface
                         )
                     }

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.JobStatus
 import com.yule.morph.ui.components.MiuixPageScaffold
+import com.yule.morph.ui.theme.LocalMonoFontFamily
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -130,7 +131,7 @@ private fun MiuixSmallPill(text: String, selected: Boolean, onClick: () -> Unit)
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote1,
+            style = MiuixTheme.textStyles.footnote1.copy(fontFamily = LocalMonoFontFamily.current),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
         )
@@ -173,7 +174,7 @@ private fun MiuixTaskCard(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = taskStatusLabel(task),
-                style = MiuixTheme.textStyles.footnote1,
+                style = MiuixTheme.textStyles.footnote1.copy(fontFamily = LocalMonoFontFamily.current),
                 fontWeight = FontWeight.Medium,
                 color = statusColor
             )
@@ -201,7 +202,7 @@ private fun MiuixTaskCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = detail,
-                style = MiuixTheme.textStyles.footnote2,
+                style = MiuixTheme.textStyles.footnote2.copy(fontFamily = LocalMonoFontFamily.current),
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
         }
