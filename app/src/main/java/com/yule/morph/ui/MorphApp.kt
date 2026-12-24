@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -232,23 +234,23 @@ private fun MainTabsScaffold(
                     .then(if (hostBackdrop != null) Modifier.layerBackdrop(hostBackdrop) else Modifier)
             ) {
                 CompositionLocalProvider(LocalBottomOverlayPadding provides (navBottomDp + 72.dp)) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                    beyondViewportPageCount = 1,
-                    verticalAlignment = Alignment.Top
-                ) { page ->
-                    val tab = MorphTab.entries[page]
-                    if (tab !in visitedTabs) return@HorizontalPager
-                    when (tab) {
-                        MorphTab.CONVERT -> HomeScreen(
-                            onNavigateToConvert = onNavigateToConvert,
-                            onShowMessage = onShowMessage
-                        )
-                        MorphTab.TASKS -> TasksScreen()
-                        MorphTab.SETTINGS -> SettingsScreen()
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        beyondViewportPageCount = 1,
+                        verticalAlignment = Alignment.Top
+                    ) { page ->
+                        val tab = MorphTab.entries[page]
+                        if (tab !in visitedTabs) return@HorizontalPager
+                        when (tab) {
+                            MorphTab.CONVERT -> HomeScreen(
+                                onNavigateToConvert = onNavigateToConvert,
+                                onShowMessage = onShowMessage
+                            )
+                            MorphTab.TASKS -> TasksScreen()
+                            MorphTab.SETTINGS -> SettingsScreen()
+                        }
                     }
-                }
                 }
             }
             MorphBottomBar(
@@ -285,7 +287,6 @@ private fun MainTabsScaffold(
                         MorphTab.TASKS -> TasksScreen()
                         MorphTab.SETTINGS -> SettingsScreen()
                     }
-                }
                 }
             }
             MorphBottomBar(
