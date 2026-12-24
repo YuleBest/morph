@@ -66,7 +66,7 @@ private fun buildGoogleSansFlexFamily(): FontFamily = FontFamily(
         Font(
             resId = R.font.google_sans_flex,
             weight = FontWeight(w),
-            variationSettings = FontVariation.Settings(listOf(FontVariation.weight(w)))
+            variationSettings = FontVariation.Settings(FontVariation.weight(w))
         )
     }
 )
@@ -76,7 +76,7 @@ private fun buildVariableFileFamily(file: File): FontFamily = FontFamily(
         Font(
             file = file,
             weight = FontWeight(w),
-            variationSettings = FontVariation.Settings(listOf(FontVariation.weight(w)))
+            variationSettings = FontVariation.Settings(FontVariation.weight(w))
         )
     }
 )
