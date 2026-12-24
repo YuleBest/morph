@@ -18,24 +18,30 @@ enum class HomeBlock(
 }
 
 /**
- * Normalizes a saved block list: drops unknown values and duplicates, always ensures SEARCH and
- * FEATURES exist (cannot be deleted), and appends any newly added block types missing from saved prefs.
+ * Normalizes a saved visible-block list:
+ * - drops unknown values and duplicates;
+ * - treats missing hideable blocks as intentionally hidden (never auto-appends them);
+ * - always guarantees locked blocks (SEARCH, FEATURES) exist.
  */
 fun normalizeHomeBlockOrder(values: List<String>): List<HomeBlock> {
-    val requested = values.mapNotNull { HomeBlock.fromValue(it) }.distinct()
-    val withLocked = HomeBlock.defaultOrder().filter { it !in requested && !it.canHide } + requested
-    val dedupLocked = withLocked.distinct()
-    val missing = HomeBlock.defaultOrder().filter { it !in dedupLocked }
-    return dedupLocked + missing
+    val result = values.mapNotNull { HomeBlock.fromValue(it) }.distinct().toMutableList()
+    for (locked in HomeBlock.defaultOrder().filter { !it.canHide }) {
+        if (!result.contains(locked)) {
+            val defaultIdx = HomeBlock.defaultOrder().indexOf(locked)
+            result.add(defaultIdx.coerceAtMost(result.size), locked)
+        }
+    }
+    return result
 }
 
+/** Moves element at [index] to [target] position (shift/insert semantics), ignoring out-of-bounds moves. */
 fun moveHomeBlock(current: List<HomeBlock>, index: Int, delta: Int): List<HomeBlock> {
-    val target = index + delta
-    if (index !in current.indices || target !in current.indices) return current
+    if (index !in current.indices) return current
+    val target = (index + delta).coerceIn(0, current.lastIndex)
+    if (target == index) return current
     val list = current.toMutableList()
-    val tmp = list[target]
-    list[target] = list[index]
-    list[index] = tmp
+    val item = list.removeAt(index)
+    list.add(target, item)
     return list
 }
 

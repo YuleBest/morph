@@ -10,7 +10,8 @@ class HomeBlockTest {
     fun searchAndFeaturesCannotBeHiddenOrRemoved() {
         val order = HomeBlock.defaultOrder()
         assertEquals(5, order.size)
-        assertEquals(order, normalizeHomeBlockOrder(listOf("favorites", "popular")))
+        assertEquals(listOf(HomeBlock.SEARCH, HomeBlock.FAVORITES, HomeBlock.POPULAR, HomeBlock.FEATURES), normalizeHomeBlockOrder(listOf("favorites", "popular")))
+        assertFalse(normalizeHomeBlockOrder(listOf("favorites", "popular")).contains(HomeBlock.QUICK))
 
         val withoutSearch = removeHomeBlock(order, HomeBlock.SEARCH)
         val withoutFeatures = removeHomeBlock(order, HomeBlock.FEATURES)
@@ -44,7 +45,7 @@ class HomeBlockTest {
     @Test
     fun normalizeDeduplicatesAndIgnoresUnknownIds() {
         val normalized = normalizeHomeBlockOrder(listOf("bogus", "popular", "popular", "quick"))
-        assertEquals(listOf(HomeBlock.QUICK, HomeBlock.POPULAR, HomeBlock.SEARCH, HomeBlock.FAVORITES, HomeBlock.FEATURES).toSet(), normalized.toSet())
+        assertEquals(listOf(HomeBlock.SEARCH, HomeBlock.POPULAR, HomeBlock.QUICK, HomeBlock.FEATURES), normalized)
         assertEquals(5, normalized.size)
         assertTrue(normalized.contains(HomeBlock.SEARCH) && normalized.contains(HomeBlock.FEATURES))
     }
