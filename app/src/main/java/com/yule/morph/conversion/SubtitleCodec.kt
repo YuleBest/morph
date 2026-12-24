@@ -391,7 +391,7 @@ object SubtitleCodec {
         return sb.toString()
     }
 
-    private fun parseTtmlTime(raw: String): Long? {
+    internal fun parseTtmlTime(raw: String): Long? {
         val t = raw.trim()
         if (t.isEmpty()) return null
         return when {

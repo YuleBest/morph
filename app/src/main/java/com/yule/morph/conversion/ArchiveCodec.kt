@@ -57,7 +57,7 @@ object ArchiveCodec {
     fun dedupEntryNames(rawNames: List<String>): List<String> {
         val used = mutableSetOf<String>()
         return rawNames.map { raw ->
-            val safe = sanitizeRelativePath(raw).replace('/', '_')
+            val safe = sanitizeRelativePath(raw)
             var candidate = safe
             var n = 1
             while (!used.add(candidate.lowercase())) {
