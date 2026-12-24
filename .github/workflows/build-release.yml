@@ -75,6 +75,15 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleRelease -Pabi=arm64-v8a
 
+      - name: Upload unit test XML results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-unit-test-results-${{ github.sha }}
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Rename and verify arm64-v8a APK
         run: |
           APK_DIR="app/build/outputs/apk/release"
