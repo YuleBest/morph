@@ -42,6 +42,7 @@ import com.yule.morph.ui.screens.ConvertSetupScreen
 import com.yule.morph.ui.screens.HomeScreen
 import com.yule.morph.ui.screens.SettingsScreen
 import com.yule.morph.ui.screens.TasksScreen
+import com.yule.morph.ui.screens.UnitsScreen
 import com.yule.morph.ui.theme.MorphTheme
 import com.yule.morph.ui.theme.appBackgroundColor
 import kotlinx.coroutines.Dispatchers
@@ -207,6 +208,7 @@ private fun MainTabsScaffold(
                         onNavigateToConvert = onNavigateToConvert,
                         onShowMessage = onShowMessage
                     )
+                    MorphTab.UNIT -> UnitsScreen()
                     MorphTab.TASKS -> TasksScreen()
                     MorphTab.SETTINGS -> SettingsScreen()
                 }

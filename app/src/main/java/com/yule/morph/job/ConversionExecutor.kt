@@ -63,6 +63,13 @@ object ConversionExecutor {
                 ConversionMode.AUDIO_TOOL -> BatchThreeExecutors.runAudioTool(context, task, workDir, customTreeUri, onProgress)
                 ConversionMode.PDF_ROTATE -> BatchThreeExecutors.runPdfRotate(context, task, workDir, customTreeUri, onProgress)
                 ConversionMode.PDF_SPLIT -> BatchThreeExecutors.runPdfSplit(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.OFFICE_EXTRA -> BatchFourExecutors.runOfficeExtra(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.PSD -> BatchFourExecutors.runPsd(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.QR -> BatchFourExecutors.runQr(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.FONT_CONVERT -> BatchFourExecutors.runFontConvert(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.STRUCTURED_DATA -> BatchFourExecutors.runStructuredData(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.LIGHT_MARKUP -> BatchFourExecutors.runLightMarkup(context, task, workDir, customTreeUri, onProgress)
+                ConversionMode.MHTML -> BatchFourExecutors.runMhtml(context, task, workDir, customTreeUri, onProgress)
             }
         } finally {
             JobWorkspace.deleteRecursively(workDir)

@@ -72,7 +72,7 @@ enum class SourceFormat(val label: String, val family: FormatFamily, val extensi
     TGA("TGA 图片", FormatFamily.IMAGE, setOf("tga", "icb", "vda", "vst")),
     SGI("SGI 图片", FormatFamily.IMAGE, setOf("sgi", "rgb")),
     EXR("OpenEXR 图片", FormatFamily.IMAGE, setOf("exr")),
-    PPM("PPM 位图", FormatFamily.IMAGE, setOf("ppm", "pgm", "pnm", "pam")),
+    PPM("PPM/Netpbm 位图", FormatFamily.IMAGE, setOf("ppm", "pgm", "pbm", "pnm", "pam")),
     JPEG2000("JPEG 2000 图片", FormatFamily.IMAGE, setOf("jp2", "j2k")),
     PSD("PSD 分层文件（暂不支持转换）", FormatFamily.IMAGE, setOf("psd", "psb")),
     DDS("DDS 贴图（暂不支持转换）", FormatFamily.IMAGE, setOf("dds")),
@@ -127,6 +127,18 @@ enum class SourceFormat(val label: String, val family: FormatFamily, val extensi
     STL("STL 3D 模型", FormatFamily.TEXT, setOf("stl")),
     OBJ("OBJ 3D 模型", FormatFamily.TEXT, setOf("obj")),
     EML("EML 邮件文件", FormatFamily.TEXT, setOf("eml")),
+    MHTML("MHTML 网页归档 (.mht)", FormatFamily.TEXT, setOf("mht", "mhtml")),
+    MICRODVD("MicroDVD 字幕 (.sub)", FormatFamily.SUBTITLE, setOf("sub")),
+    CBR("CBR 漫画压缩包 (.cbr)", FormatFamily.ARCHIVE, setOf("cbr")),
+    CB7("CB7 漫画压缩包 (.cb7)", FormatFamily.ARCHIVE, setOf("cb7")),
+    TTF("TrueType/OpenType 字体", FormatFamily.TEXT, setOf("ttf", "otf")),
+    WOFF("WOFF 网页字体 (.woff)", FormatFamily.TEXT, setOf("woff")),
+    INI("INI 配置文件 (.ini)", FormatFamily.TEXT, setOf("ini")),
+    PROPERTIES("Properties 配置文件", FormatFamily.TEXT, setOf("properties")),
+    TOML("TOML 配置文件 (.toml)", FormatFamily.TEXT, setOf("toml")),
+    RST("reStructuredText (.rst)", FormatFamily.TEXT, setOf("rst")),
+    ADOC("AsciiDoc 文档 (.adoc)", FormatFamily.TEXT, setOf("adoc", "asciidoc")),
+    ORG("Org 模式文档 (.org)", FormatFamily.TEXT, setOf("org")),
 
     TXT("纯文本", FormatFamily.TEXT, setOf("txt", "log")),
     MARKDOWN("Markdown 文本", FormatFamily.TEXT, setOf("md", "markdown")),
@@ -304,8 +316,8 @@ object FormatDetector {
         }
 
         // Archives
-        if (startsWith(h, intArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07))) return SourceFormat.RAR
-        if (startsWith(h, intArrayOf(0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C))) return SourceFormat.SEVEN_ZIP
+        if (startsWith(h, intArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07))) return if (ext == "cbr") SourceFormat.CBR else SourceFormat.RAR
+        if (startsWith(h, intArrayOf(0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C))) return if (ext == "cb7") SourceFormat.CB7 else SourceFormat.SEVEN_ZIP
         if (asciiAt(h, 257, "ustar")) return SourceFormat.TAR
         if (h.size >= 2 && (h[0].toInt() and 0xFF) == 0x1F && (h[1].toInt() and 0xFF) == 0x8B) {
             val uncompressed = decompressSample(h, 8192)
@@ -326,6 +338,14 @@ object FormatDetector {
             return SourceFormat.PCX
         }
 
+        // Web/OpenType fonts
+        if (asciiAt(h, 0, "wOFF")) return SourceFormat.WOFF
+        if (asciiAt(h, 0, "OTTO") || (h.size >= 6 && h[0].toInt() == 0 && (h[1].toInt() and 0xFF) == 1 &&
+            h[2].toInt() == 0 && h[3].toInt() == 0 && h[4].toInt() == 0 && (h[5].toInt() and 0xFF) in 1..255)
+        ) {
+            if (h.size >= 12) return SourceFormat.TTF
+        }
+
         // Binary STL (triangle count at offset 80)
         if (h.size >= 84 && ext == "stl" && !asciiAt(h, 0, "solid")) {
             val triCount = (h[80].toInt() and 0xFF) or ((h[81].toInt() and 0xFF) shl 8) or
@@ -344,7 +364,9 @@ object FormatDetector {
                 lower.contains("begin:vcalendar") -> return SourceFormat.ICS
                 lower.startsWith("<kml") || (lower.startsWith("<?xml") && "<kml" in lower) -> return SourceFormat.KML
                 lower.startsWith("<gpx") || (lower.startsWith("<?xml") && "<gpx" in lower) -> return SourceFormat.GPX
+                lower.contains("content-type: multipart/related") || (ext in setOf("mht", "mhtml") && lower.contains("mime-version:")) -> return SourceFormat.MHTML
                 isEmlHeaderBlock(lower, ext) -> return SourceFormat.EML
+                Regex("""(?m)^\s*\{\d+\}\{\d+\}""").containsMatchIn(trimmed) -> return SourceFormat.MICRODVD
                 lower.startsWith("solid") && lower.contains("facet") && lower.contains("vertex") -> return SourceFormat.STL
                 (ext == "obj" || ext == "") && looksLikeObj(trimmed) -> return SourceFormat.OBJ
                 trimmed.startsWith("GIMP Palette") -> return SourceFormat.PAL_GPL
@@ -377,6 +399,8 @@ object FormatDetector {
                     if (isJson) return SourceFormat.JSON
                 }
                 lower.startsWith("%yaml") -> return SourceFormat.YAML
+                (ext == "ini" || (Regex("""(?m)^\[[A-Za-z0-9_.\- ]+\]\s*$""").containsMatchIn(trimmed) && Regex("""(?m)^[A-Za-z_][A-Za-z0-9_.\-]*\s*=""").containsMatchIn(trimmed))) -> return SourceFormat.INI
+                (ext == "properties" || (ext != "csv" && countKeyEqualsLines(trimmed) >= 3 && !looksDelimited(trimmed, ','))) -> return SourceFormat.PROPERTIES
                 ext == "tsv" && looksDelimited(trimmed, '\t') -> return SourceFormat.TSV
                 looksDelimited(trimmed, ',') || looksDelimited(trimmed, ';') -> {
                     return if (ext == "tsv") SourceFormat.TSV else SourceFormat.CSV
@@ -560,5 +584,16 @@ object FormatDetector {
         val vLines = Regex("(?m)^v\\s+[-+0-9.]+\\s+[-+0-9.]+\\s+[-+0-9.]+").findAll(text).count()
         val fLines = Regex("(?m)^f\\s+[-0-9]+\\s+[-0-9]+\\s+[-0-9]+").containsMatchIn(text)
         return vLines >= 3 && fLines
+    }
+
+    private fun countKeyEqualsLines(text: String): Int {
+        var count = 0
+        for (line in text.lineSequence().take(40)) {
+            val t = line.trim()
+            if (t.isEmpty() || t.startsWith('#') || t.startsWith(';') || t.startsWith('[')) continue
+            val eq = t.indexOf('=')
+            if (eq in 1..40 && !t.substring(0, eq).any { it == ' ' || it == ',' }) count++
+        }
+        return count
     }
 }

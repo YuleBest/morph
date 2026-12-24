@@ -170,6 +170,11 @@ fun ConvertSetupScreen(
     var audioTrimEnd by rememberSaveable { mutableStateOf("") }
     var pdfRotateDeg by rememberSaveable { mutableStateOf(90) }
     var pdfSplitPages by rememberSaveable { mutableStateOf(1) }
+    var subtitleFps by rememberSaveable { mutableStateOf(25.0) }
+    var audioGainDb by rememberSaveable { mutableStateOf(3f) }
+    var fadeInSec by rememberSaveable { mutableStateOf(2f) }
+    var fadeOutSec by rememberSaveable { mutableStateOf(3f) }
+    var qrText by rememberSaveable { mutableStateOf("") }
 
     val uriKey = remember(inputs) { inputs.joinToString("|") { it.uri } }
     LaunchedEffect(uriKey) {
@@ -341,6 +346,10 @@ fun ConvertSetupScreen(
                 )
             }
             ConversionMode.SUBTITLE -> {
+                if (preset.targetToken == "sub" || effectiveSources.any { it == SourceFormat.MICRODVD }) {
+                    val fpsValues = listOf(23.976, 24.0, 25.0, 29.97, 30.0)
+                    items += choice("字幕帧率 fps", listOf("23.976", "24", "25（常用）", "29.97", "30"), fpsValues.indexOf(subtitleFps).coerceAtLeast(2)) { subtitleFps = fpsValues.getOrElse(it) { 25.0 } }
+                }
                 items += SetupParamItem.Toggle("清理样式特效标签", checked = subtitleStrip, onCheckedChange = { subtitleStrip = it })
             }
             ConversionMode.VECTOR -> {
@@ -368,7 +377,22 @@ fun ConvertSetupScreen(
                     items += SetupParamItem.Input("开始时间（秒或 分:秒）", audioTrimStart, onValueChange = { audioTrimStart = it }, note = "例如 0 或 01:30")
                     items += SetupParamItem.Input("结束时间（留空截取到末尾）", audioTrimEnd, onValueChange = { audioTrimEnd = it }, note = "例如 90 或 02:30")
                 }
+                preset.targetToken == "gain_m4a" -> {
+                    val dbs = listOf(-6f, -3f, 3f, 6f)
+                    items += choice("音量增益", listOf("-6 dB 减小", "-3 dB", "+3 dB 增大", "+6 dB 增大"), dbs.indexOf(audioGainDb).coerceAtLeast(2)) { audioGainDb = dbs.getOrElse(it) { 3f } }
+                }
+                preset.targetToken == "fade_m4a" -> {
+                    val inSecs = listOf(0f, 1f, 2f, 3f, 5f)
+                    val outSecs = listOf(0f, 1f, 3f, 5f, 10f)
+                    items += choice("开头淡入时长", listOf("关闭", "1 秒", "2 秒", "3 秒", "5 秒"), inSecs.indexOf(fadeInSec).coerceAtLeast(2)) { fadeInSec = inSecs.getOrElse(it) { 2f } }
+                    items += choice("结尾淡出时长", listOf("关闭", "1 秒", "3 秒", "5 秒", "10 秒"), outSecs.indexOf(fadeOutSec).coerceAtLeast(2)) { fadeOutSec = outSecs.getOrElse(it) { 3f } }
+                }
                 else -> Unit
+            }
+            ConversionMode.QR -> {
+                if (preset.targetToken == "qr_png") {
+                    items += SetupParamItem.Input("二维码文字内容", qrText, onValueChange = { qrText = it }, note = "直接填文字/链接则优先生成它，留空则使用所选文本文件内容")
+                }
             }
             ConversionMode.PDF_ROTATE -> {
                 val angles = listOf(90, 180, 270)
@@ -442,7 +466,8 @@ fun ConvertSetupScreen(
         vidFps, vidMaxDim, vidLoop, vidExtractFps, vidFrameJpeg, vidFrameQuality,
         pdfPageRange, pdfRenderW, pdfSaveAsZip, pdfA4, pdfMargin,
         subtitleStrip, vectorWidth, vectorA4, archivePassword,
-        audioToolSpeed, audioTrimStart, audioTrimEnd, pdfRotateDeg, pdfSplitPages
+        audioToolSpeed, audioTrimStart, audioTrimEnd, pdfRotateDeg, pdfSplitPages,
+        subtitleFps, audioGainDb, fadeInSec, fadeOutSec, qrText
     ) {
         SetupActions(
             onBack = onBack,
@@ -549,7 +574,7 @@ fun ConvertSetupScreen(
                     saveAsZip = pdfSaveAsZip, a4Page = pdfA4, marginPreset = pdfMargin,
                     rotationDegrees = pdfRotateDeg, splitPages = pdfSplitPages
                 )
-                val subP = SubtitleParams(subtitleStrip)
+                val subP = SubtitleParams(subtitleStrip, subtitleFps)
                 val vecP = VectorParams(vectorWidth, vectorA4)
                 val arcP = ArchiveParams(archivePassword)
 
@@ -571,7 +596,11 @@ fun ConvertSetupScreen(
                         subtitleParams = subP,
                         vectorParams = vecP,
                         archiveParams = arcP,
-                        audioToolParams = AudioToolParams(speed = audioToolSpeed, startTime = audioTrimStart, endTime = audioTrimEnd),
+                        audioToolParams = AudioToolParams(
+                            speed = audioToolSpeed, startTime = audioTrimStart, endTime = audioTrimEnd,
+                            gainDb = audioGainDb, fadeInSec = fadeInSec, fadeOutSec = fadeOutSec
+                        ),
+                        qrText = qrText,
                         targetToken = p.targetToken,
                         forcedSourceFormat = manualOverrides[info.uri]
                     )

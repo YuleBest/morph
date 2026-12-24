@@ -119,7 +119,31 @@ internal val HOME_TOOL_GROUPS: List<HomeToolGroup> = listOf(
             HomeToolEntry("音频拼接合并", "多段音频合成一个 MP3", "audio_merge_mp3"),
             HomeToolEntry("音频变速不变调", "0.75x / 1.25x / 1.5x / 2.0x", "audio_speed"),
             HomeToolEntry("音频裁剪", "按时间段截取音频", "audio_trim"),
+            HomeToolEntry("电话录音格式转换", "μ-law / A-law 8kHz 互转", "audio_wav_mulaw"),
             HomeToolEntry("原音轨无损直拷", "不重编码秒提取 M4A", "audio_copy")
+        )
+    ),
+    HomeToolGroup(
+        "办公、网页与数据",
+        listOf(
+            HomeToolEntry("PPTX 提取文字与备注", "幻灯片导出 TXT / Markdown", "pptx_txt"),
+            HomeToolEntry("ODF 文档/表格提取", "ODT / ODS 转文本表格", "odf_md"),
+            HomeToolEntry("PSD 合成图导出", "Photoshop 原稿导出 JPG/PNG", "psd_png"),
+            HomeToolEntry("MHTML 网页转 HTML", "网页归档解压为独立网页", "mhtml_html"),
+            HomeToolEntry("XML / INI / TOML / 属性", "配置文件与 JSON 互转", "toml_json"),
+            HomeToolEntry("RST / AsciiDoc / Org", "技术标记文本转 Markdown", "rst_md")
+        )
+    ),
+    HomeToolGroup(
+        "二维码、字体与更多音频",
+        listOf(
+            HomeToolEntry("二维码生成图片", "文本或链接生成二维码", "qr_generate"),
+            HomeToolEntry("图片二维码识别", "从截图提取二维码内容", "qr_decode"),
+            HomeToolEntry("TTF / WOFF 字体互转", "网页字体压缩与还原", "ttf_woff"),
+            HomeToolEntry("CBR / CB7 漫画转 PDF", "RAR/7z 漫画包排页成 PDF", "cbr_pdf"),
+            HomeToolEntry("音频响度标准化", "loudnorm 统一音量标准", "audio_loudnorm_mp3"),
+            HomeToolEntry("录音降噪与清喷麦", "FFT 降噪 / 80Hz 低切", "audio_denoise"),
+            HomeToolEntry("淡入淡出与音量增益", "afade / volume 音频效果", "audio_fade")
         )
     ),
     HomeToolGroup(

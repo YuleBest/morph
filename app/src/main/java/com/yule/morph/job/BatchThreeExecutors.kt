@@ -240,6 +240,51 @@ object BatchThreeExecutors {
                     durationUs = null, onProgress = onProgress
                 )
             }
+            "loudnorm_mp3", "loudnorm_m4a" -> {
+                val fmt = if (token == "loudnorm_mp3") AudioOutputFormat.MP3 else AudioOutputFormat.M4A
+                val targetOut = File(workDir, "loudnorm_out.${fmt.extension}")
+                FfmpegRunner.run(
+                    command = FfmpegCommandBuilder.buildAudioFilterGraph(bin, staged.absolutePath, targetOut.absolutePath, fmt, filterGraph = "loudnorm=I=-16:TP=-1.5:LRA=11"),
+                    durationUs = null, onProgress = onProgress
+                )
+                return OutputCommitter.commit(context, targetOut, base, fmt.extension, fmt.mimeType, OutputCategory.MUSIC, customTreeUri)
+            }
+            "denoise_m4a" -> {
+                FfmpegRunner.run(
+                    command = FfmpegCommandBuilder.buildAudioFilterGraph(bin, staged.absolutePath, outFile.absolutePath, format, filterGraph = "afftdn=nr=12"),
+                    durationUs = null, onProgress = onProgress
+                )
+            }
+            "fade_m4a" -> {
+                val durUs = runCatching { MediaProbe.audioDurationUsOfFile(staged) }.getOrDefault(0L)
+                val durSec = if (durUs > 0) durUs / 1_000_000.0 else 60.0
+                val p = task.audioToolParams ?: AudioToolParams()
+                val fadeIn = p.fadeInSec.coerceIn(0f, 60f)
+                val fadeOut = p.fadeOutSec.coerceIn(0f, 60f)
+                val filters = mutableListOf<String>()
+                if (fadeIn > 0f) filters.add("afade=t=in:st=0:d=$fadeIn")
+                if (fadeOut > 0f) {
+                    val startOut = (durSec - fadeOut).coerceAtLeast(0.0)
+                    filters.add("afade=t=out:st=${"%.3f".format(java.util.Locale.US, startOut)}:d=$fadeOut")
+                }
+                FfmpegRunner.run(
+                    command = FfmpegCommandBuilder.buildAudioFilterGraph(bin, staged.absolutePath, outFile.absolutePath, format, filterGraph = filters.joinToString(",").ifBlank { null }),
+                    durationUs = null, onProgress = onProgress
+                )
+            }
+            "gain_m4a" -> {
+                val db = task.audioToolParams?.gainDb ?: 3f
+                FfmpegRunner.run(
+                    command = FfmpegCommandBuilder.buildAudioFilterGraph(bin, staged.absolutePath, outFile.absolutePath, format, filterGraph = "volume=${db}dB"),
+                    durationUs = null, onProgress = onProgress
+                )
+            }
+            "clean_m4a" -> {
+                FfmpegRunner.run(
+                    command = FfmpegCommandBuilder.buildAudioFilterGraph(bin, staged.absolutePath, outFile.absolutePath, format, filterGraph = "highpass=f=80,afftdn=nr=8"),
+                    durationUs = null, onProgress = onProgress
+                )
+            }
             else -> {
                 try {
                     FfmpegRunner.run(

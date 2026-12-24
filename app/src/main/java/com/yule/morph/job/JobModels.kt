@@ -41,7 +41,14 @@ enum class ConversionMode(val label: String, val multiInput: Boolean = false) {
     EML("邮件提取"),
     AUDIO_TOOL("音频处理", multiInput = true),
     PDF_ROTATE("PDF 旋转"),
-    PDF_SPLIT("PDF 拆分")
+    PDF_SPLIT("PDF 拆分"),
+    OFFICE_EXTRA("办公文档提取"),
+    PSD("PSD 合成图导出"),
+    QR("二维码工具"),
+    FONT_CONVERT("字体格式转换"),
+    STRUCTURED_DATA("数据格式转换"),
+    LIGHT_MARKUP("标记文本转换"),
+    MHTML("网页归档转换")
 }
 
 enum class JobStatus {
@@ -103,7 +110,8 @@ data class PdfParams(
 
 @Serializable
 data class SubtitleParams(
-    val stripTags: Boolean = true
+    val stripTags: Boolean = true,
+    val fps: Double = 25.0
 )
 
 @Serializable
@@ -119,7 +127,10 @@ data class ArchiveParams(val password: String = "")
 data class AudioToolParams(
     val speed: Float = 1.5f,
     val startTime: String = "",
-    val endTime: String = ""
+    val endTime: String = "",
+    val gainDb: Float = 3f,
+    val fadeInSec: Float = 2f,
+    val fadeOutSec: Float = 3f
 )
 
 @Serializable
@@ -155,6 +166,7 @@ data class ConversionTask(
     val vectorParams: VectorParams? = null,
     val archiveParams: ArchiveParams? = null,
     val audioToolParams: AudioToolParams? = null,
+    val qrText: String = "",
     val targetToken: String? = null,
     val forcedSourceFormat: String? = null,
     val status: JobStatus = JobStatus.QUEUED,
@@ -207,13 +219,20 @@ fun ConversionTask.formatFilterTag(): String = when (mode) {
     ConversionMode.GEO -> (targetToken ?: "geojson").uppercase()
     ConversionMode.MESH -> (targetToken ?: "obj").uppercase()
     ConversionMode.EML -> if (targetToken == "zip") "ZIP" else (targetToken ?: "html").uppercase()
-    ConversionMode.AUDIO_TOOL -> when (targetToken) {
-        "speed_m4a", "trim_m4a", "copy_m4a", "merge_m4a" -> "M4A"
-        "merge_flac" -> "FLAC"
-        else -> "MP3"
+    ConversionMode.AUDIO_TOOL -> when {
+        targetToken == "merge_flac" -> "FLAC"
+        targetToken?.endsWith("_mp3") == true || targetToken?.endsWith("_flac") == true -> targetToken.removePrefix("merge_").uppercase()
+        else -> "M4A"
     }
     ConversionMode.PDF_ROTATE -> "PDF"
     ConversionMode.PDF_SPLIT -> "ZIP"
+    ConversionMode.OFFICE_EXTRA -> (targetToken ?: "txt").uppercase()
+    ConversionMode.PSD -> (targetToken ?: "png").uppercase()
+    ConversionMode.QR -> if (targetToken == "qr_txt") "TXT" else "二维码"
+    ConversionMode.FONT_CONVERT -> (targetToken ?: "woff").uppercase()
+    ConversionMode.STRUCTURED_DATA -> (targetToken ?: "json").uppercase()
+    ConversionMode.LIGHT_MARKUP -> (targetToken ?: "md").uppercase()
+    ConversionMode.MHTML -> (targetToken ?: "html").uppercase()
 }
 
 fun baseNameWithoutExtension(displayName: String): String {

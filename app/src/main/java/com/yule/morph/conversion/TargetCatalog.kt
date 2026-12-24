@@ -58,12 +58,14 @@ object TargetCatalog {
         ConversionMode.CBZ_TO_PDF -> source in setOf(SourceFormat.CBZ, SourceFormat.ZIP)
         ConversionMode.PDF_TO_CBZ, ConversionMode.PDF_EXTRACT, ConversionMode.PDF_MERGE -> source == SourceFormat.PDF
         ConversionMode.ARCHIVE_PACK -> true
-        ConversionMode.ARCHIVE_EXTRACT -> source in setOf(SourceFormat.ZIP, SourceFormat.APK, SourceFormat.RAR, SourceFormat.SEVEN_ZIP, SourceFormat.TAR, SourceFormat.GZ, SourceFormat.CBZ, SourceFormat.BZ2, SourceFormat.XZ)
+        ConversionMode.ARCHIVE_EXTRACT -> source in setOf(SourceFormat.ZIP, SourceFormat.APK, SourceFormat.RAR, SourceFormat.SEVEN_ZIP, SourceFormat.TAR, SourceFormat.GZ, SourceFormat.CBZ, SourceFormat.BZ2, SourceFormat.XZ, SourceFormat.CBR, SourceFormat.CB7)
         ConversionMode.PALETTE -> source in setOf(SourceFormat.PAL_GPL, SourceFormat.PAL_RIFF, SourceFormat.PAL_ACT)
         ConversionMode.PLAYLIST -> source in setOf(SourceFormat.M3U, SourceFormat.PLS, SourceFormat.XSPF)
         ConversionMode.MARKUP_DATA -> false
         ConversionMode.VCF, ConversionMode.ICS, ConversionMode.GEO, ConversionMode.MESH, ConversionMode.EML,
-        ConversionMode.AUDIO_TOOL, ConversionMode.PDF_ROTATE, ConversionMode.PDF_SPLIT -> false // presets carry sourceWhitelist
+        ConversionMode.AUDIO_TOOL, ConversionMode.PDF_ROTATE, ConversionMode.PDF_SPLIT,
+        ConversionMode.OFFICE_EXTRA, ConversionMode.PSD, ConversionMode.QR, ConversionMode.FONT_CONVERT,
+        ConversionMode.STRUCTURED_DATA, ConversionMode.LIGHT_MARKUP, ConversionMode.MHTML -> false // presets carry sourceWhitelist
         }
     }
 
@@ -112,6 +114,7 @@ object TargetCatalog {
             source.family == FormatFamily.VIDEO -> listOf("audio_mp3", "video_gif", "video_frames", "audio_flac", "audio_m4a")
             source == SourceFormat.GIF -> listOf("gif_webp", "gif_frames", "gif_apng", "image_png", "image_webp")
             source == SourceFormat.APNG -> listOf("apng_gif", "gif_webp", "gif_frames")
+            source == SourceFormat.PSD -> listOf("psd_jpg", "psd_png")
             source.family == FormatFamily.IMAGE -> listOf("image_jpg", "image_png", "image_webp", "img_pdf", "image_ico", "img_gif")
             source == SourceFormat.PDF -> listOf("pdf_to_jpg", "pdf_to_png", "pdf_merge", "pdf_extract", "pdf_rotate", "pdf_cbz")
             source == SourceFormat.EPUB -> listOf("ebook_txt", "ebook_md", "ebook_html")
@@ -138,6 +141,20 @@ object TargetCatalog {
             source == SourceFormat.OBJ -> listOf("obj_stl")
             source == SourceFormat.EML -> listOf("eml_html", "eml_txt", "eml_zip")
             source == SourceFormat.BZ2 || source == SourceFormat.XZ -> listOf("archive_extract")
+            source == SourceFormat.CBR -> listOf("cbr_pdf", "archive_extract")
+            source == SourceFormat.CB7 -> listOf("cb7_pdf", "archive_extract")
+            source == SourceFormat.PPTX -> listOf("pptx_txt", "pptx_md")
+            source == SourceFormat.ODF -> listOf("odf_md", "odf_txt", "odf_csv")
+            source == SourceFormat.MHTML -> listOf("mhtml_html", "mhtml_txt")
+            source == SourceFormat.TTF -> listOf("ttf_woff")
+            source == SourceFormat.WOFF -> listOf("woff_ttf")
+            source == SourceFormat.INI -> listOf("ini_json")
+            source == SourceFormat.PROPERTIES -> listOf("prop_json")
+            source == SourceFormat.TOML -> listOf("toml_json")
+            source == SourceFormat.XML -> listOf("xml_json")
+            source == SourceFormat.RST -> listOf("rst_md", "rst_html")
+            source == SourceFormat.ADOC -> listOf("adoc_md", "adoc_html")
+            source == SourceFormat.ORG -> listOf("org_md", "org_html")
             source == SourceFormat.DOCX -> listOf("docx_txt", "docx_md")
             source == SourceFormat.SVG -> listOf("svg_png", "svg_pdf", "svg_svgz")
             source == SourceFormat.SVGZ -> listOf("svgz_svg", "svg_png", "svg_pdf")
@@ -155,6 +172,7 @@ object TargetCatalog {
         SourceFormat.ASS -> listOf("subtitle_srt", "subtitle_vtt", "subtitle_lrc")
         SourceFormat.LRC -> listOf("subtitle_srt", "subtitle_vtt")
         SourceFormat.SMI, SourceFormat.TTML -> listOf("subtitle_srt", "subtitle_vtt", "subtitle_ass")
+        SourceFormat.MICRODVD -> listOf("subtitle_srt", "subtitle_vtt", "subtitle_ass")
         else -> listOf("subtitle_srt", "subtitle_vtt")
     }
 
@@ -168,12 +186,14 @@ object TargetCatalog {
             SourceFormat.OPUS -> preset.targetToken == "OPUS"
             SourceFormat.WMA -> preset.targetToken == "WMA"
             SourceFormat.AIFF -> preset.targetToken == "AIFF"
+            SourceFormat.CAF -> preset.targetToken == "CAF"
+            SourceFormat.AU -> preset.targetToken == "AU"
             SourceFormat.AC3 -> preset.targetToken == "AC3"
             else -> false
         }
         ConversionMode.IMAGE -> preset.targetToken == source.name ||
             (preset.targetToken == "JPG" && source == SourceFormat.JPG)
-        ConversionMode.SUBTITLE -> preset.targetToken == source.extensionName()
+        ConversionMode.SUBTITLE -> preset.targetToken == source.extensionName() || (source == SourceFormat.MICRODVD && preset.targetToken == "sub")
         ConversionMode.XLSX_TO_CSV -> false
         ConversionMode.CSV_TO_XLSX -> false
         ConversionMode.DOCX_TO_TEXT -> false
@@ -345,6 +365,67 @@ object TargetCatalog {
 
             // TAR.XZ packing
             TargetPreset("pack_tarxz", "打包 TAR.XZ", "打包为 TAR.XZ 高压缩归档", ConversionMode.ARCHIVE_PACK, "tar.xz", "tar.xz txz 打包 归档 xz 高压缩率 linux", "比 TAR.GZ 更小的归档体积", combineInputs = true)
+        )
+
+        list += listOf(
+            // Office text extraction (PPTX / ODF)
+            TargetPreset("pptx_txt", "TXT 文本", "PPTX 幻灯片提取文本与备注", ConversionMode.OFFICE_EXTRA, "txt", "pptx powerpoint 提取文字 文本 备注 txt 演示文稿", "按页提取正文与演讲者备注", sourceWhitelist = setOf(SourceFormat.PPTX)),
+            TargetPreset("pptx_md", "Markdown", "PPTX 提取为 Markdown", ConversionMode.OFFICE_EXTRA, "md", "pptx 转 markdown md 幻灯片文字提取", "分页标题 + 正文 + 备注", sourceWhitelist = setOf(SourceFormat.PPTX)),
+            TargetPreset("odf_md", "Markdown", "ODT 文字文档转 Markdown", ConversionMode.OFFICE_EXTRA, "md", "odf odt openoffice libreoffice 转 markdown md 文字", "保留标题层级", sourceWhitelist = setOf(SourceFormat.ODF)),
+            TargetPreset("odf_txt", "TXT 文本", "ODF 文档提取 TXT 文本", ConversionMode.OFFICE_EXTRA, "txt", "odf odt ods 提取文本 txt 纯文本", "提取正文或单元格文本", sourceWhitelist = setOf(SourceFormat.ODF)),
+            TargetPreset("odf_csv", "CSV 表格", "ODS 表格导出 CSV", ConversionMode.OFFICE_EXTRA, "csv", "ods odf 表格 csv excel 导出 电子表格", "适用于 ODS 电子表格（ODT 文字请选 Markdown/TXT）", sourceWhitelist = setOf(SourceFormat.ODF)),
+
+            // PSD composite preview image
+            TargetPreset("psd_png", "PNG 图片", "PSD 导出合成预览 PNG", ConversionMode.PSD, "png", "psd photoshop 合成图 预览 导出 png 无损", "读取 PSD 内嵌合成图（不拆图层）", sourceWhitelist = setOf(SourceFormat.PSD)),
+            TargetPreset("psd_jpg", "JPG 图片", "PSD 导出合成预览 JPG", ConversionMode.PSD, "jpg", "psd photoshop 转 jpg 预览图 导出", "读取 PSD 内嵌合成预览导出 JPG", sourceWhitelist = setOf(SourceFormat.PSD)),
+
+            // CBR / CB7 comics to PDF
+            TargetPreset("cbr_pdf", "PDF 漫画", "CBR 漫画转 PDF", ConversionMode.CBZ_TO_PDF, "pdf", "cbr 漫画 转 pdf rar 漫画 压缩包", "按文件名自然排序合成 PDF", sourceWhitelist = setOf(SourceFormat.CBR)),
+            TargetPreset("cb7_pdf", "PDF 漫画", "CB7 漫画转 PDF", ConversionMode.CBZ_TO_PDF, "pdf", "cb7 漫画 转 pdf 7z 漫画 压缩包", "7Z 漫画包按序转 PDF", sourceWhitelist = setOf(SourceFormat.CB7)),
+
+            // Audio filters (loudnorm / denoise / fade / gain / voice clean)
+            TargetPreset("audio_loudnorm_mp3", "响度 MP3", "音频响度标准化为 MP3", ConversionMode.AUDIO_TOOL, "loudnorm_mp3", "响度标准化 loudnorm 音量统一 -16 lufs 播客 音量均衡", "EBU R128 响度标准化到 -16 LUFS", sourceWhitelist = audioSources),
+            TargetPreset("audio_loudnorm_m4a", "响度 M4A", "音频响度标准化为 M4A", ConversionMode.AUDIO_TOOL, "loudnorm_m4a", "响度标准化 音量统一 loudnorm m4a", "统一音量避免忽大忽小", sourceWhitelist = audioSources),
+            TargetPreset("audio_denoise", "M4A", "音频 FFT 降噪去底噪", ConversionMode.AUDIO_TOOL, "denoise_m4a", "降噪 去底噪 录音降噪 fft afftdn denoise 杂音", "FFT 频域降噪抑制环境底噪", sourceWhitelist = audioSources),
+            TargetPreset("audio_fade", "M4A", "音频淡入淡出效果", ConversionMode.AUDIO_TOOL, "fade_m4a", "淡入 淡出 渐强 渐弱 fade 音频开头结尾", "自定义开头淡入与结尾淡出秒数", sourceWhitelist = audioSources),
+            TargetPreset("audio_gain", "M4A", "音频音量增益调整", ConversionMode.AUDIO_TOOL, "gain_m4a", "音量增益 调大音量 放大音量 减小音量 volume gain 分贝", "按 dB 调整音量大小", sourceWhitelist = audioSources),
+            TargetPreset("audio_voice_clean", "M4A", "人声清理（低切去喷麦+轻降噪）", ConversionMode.AUDIO_TOOL, "clean_m4a", "人声清理 去喷麦 低切 录音清晰 电流声 highpass", "80Hz 低切滤除喷麦低频配合轻度降噪", sourceWhitelist = audioSources),
+
+            // MHTML web archive
+            TargetPreset("mhtml_html", "HTML", "MHTML 网页归档转单文件 HTML", ConversionMode.MHTML, "html", "mhtml mht 网页归档 转 html 单文件 网页保存", "内嵌图片转 base64 单文件离线可看", sourceWhitelist = setOf(SourceFormat.MHTML)),
+            TargetPreset("mhtml_txt", "TXT 正文", "MHTML 提取网页纯文本", ConversionMode.MHTML, "txt", "mhtml mht 提取文字 正文 txt 网页文本", "提取网页正文文字", sourceWhitelist = setOf(SourceFormat.MHTML)),
+
+            // MicroDVD subtitle output
+            TargetPreset("subtitle_sub", "MicroDVD", "字幕转 MicroDVD (.sub)", ConversionMode.SUBTITLE, "sub", "sub microdvd 字幕 帧率 fps", "帧率字幕格式，可选输出帧率", sourceWhitelist = null),
+
+            // Font TTF <-> WOFF
+            TargetPreset("ttf_woff", "WOFF 字体", "TTF 字体压缩为 WOFF", ConversionMode.FONT_CONVERT, "woff", "ttf otf 转 woff 字体 网页字体 压缩 font", "SFNT 表 zlib 压缩生成 WOFF 1.0", sourceWhitelist = setOf(SourceFormat.TTF)),
+            TargetPreset("woff_ttf", "TTF 字体", "WOFF 字体还原为 TTF", ConversionMode.FONT_CONVERT, "ttf", "woff 转 ttf 字体解压 还原字体", "解压还原 SFNT 并重算校验和", sourceWhitelist = setOf(SourceFormat.WOFF)),
+
+            // QR code generate / decode
+            TargetPreset("qr_generate", "二维码 PNG", "文本生成二维码图片", ConversionMode.QR, "qr_png", "二维码 生成 制作 qrcode qr 图片 文本转二维码", "在参数中输入文字或读取文本文件生成", sourceWhitelist = setOf(SourceFormat.TXT, SourceFormat.MARKDOWN)),
+            TargetPreset("qr_decode", "TXT 内容", "图片二维码/条码识别", ConversionMode.QR, "qr_txt", "二维码 识别 扫描 解码 扫码 提取链接 条形码 qrcode", "识别图片中的二维码或条码并导出文本", sourceWhitelist = setOf(SourceFormat.JPG, SourceFormat.PNG, SourceFormat.WEBP, SourceFormat.BMP, SourceFormat.GIF, SourceFormat.TIFF)),
+
+            // Structured data <-> JSON
+            TargetPreset("xml_json", "JSON", "XML 转 JSON", ConversionMode.STRUCTURED_DATA, "json", "xml 转 json 数据格式 转换", "属性以 @ 前缀，文本为 #text", sourceWhitelist = setOf(SourceFormat.XML)),
+            TargetPreset("json_xml", "XML", "JSON 转 XML", ConversionMode.STRUCTURED_DATA, "xml", "json 转 xml 配置 数据转换", "对象/数组生成 XML 元素结构", sourceWhitelist = setOf(SourceFormat.JSON)),
+            TargetPreset("ini_json", "JSON", "INI 配置转 JSON", ConversionMode.STRUCTURED_DATA, "json", "ini conf 配置 转 json", "段落转嵌套对象", sourceWhitelist = setOf(SourceFormat.INI)),
+            TargetPreset("json_ini", "INI", "JSON 转 INI 配置", ConversionMode.STRUCTURED_DATA, "ini", "json 转 ini 配置 生成", "生成标准 INI 段与键值", sourceWhitelist = setOf(SourceFormat.JSON)),
+            TargetPreset("prop_json", "JSON", "Properties 转 JSON", ConversionMode.STRUCTURED_DATA, "json", "properties java 配置 转 json unicode 编码", "支持 \\uXXXX 与续行解析", sourceWhitelist = setOf(SourceFormat.PROPERTIES)),
+            TargetPreset("json_prop", "Properties", "JSON 转 Properties", ConversionMode.STRUCTURED_DATA, "properties", "json 转 properties java 配置 生成", "输出标准 Java Properties 编码", sourceWhitelist = setOf(SourceFormat.JSON)),
+            TargetPreset("toml_json", "JSON", "TOML 配置转 JSON", ConversionMode.STRUCTURED_DATA, "json", "toml 配置 转 json cargo pyproject", "解析 TOML 表、键值与数组", sourceWhitelist = setOf(SourceFormat.TOML)),
+            TargetPreset("json_toml", "TOML", "JSON 转 TOML 配置", ConversionMode.STRUCTURED_DATA, "toml", "json 转 toml 配置 生成 现代配置", "生成标准 TOML 表格配置", sourceWhitelist = setOf(SourceFormat.JSON)),
+
+            // RST / AsciiDoc / Org -> Markdown / HTML / TXT
+            TargetPreset("rst_md", "Markdown", "reStructuredText 转 Markdown", ConversionMode.LIGHT_MARKUP, "md", "rst restructuredtext python 文档 转 markdown md", "基础标题/列表/代码块子集", sourceWhitelist = setOf(SourceFormat.RST)),
+            TargetPreset("rst_html", "HTML", "reStructuredText 转 HTML", ConversionMode.LIGHT_MARKUP, "html", "rst 转 html 网页", "基础子集转 HTML 文档", sourceWhitelist = setOf(SourceFormat.RST)),
+            TargetPreset("rst_txt", "纯文本", "reStructuredText 提取纯文本", ConversionMode.LIGHT_MARKUP, "txt", "rst 提取纯文本 txt", "去除标记输出纯文本", sourceWhitelist = setOf(SourceFormat.RST)),
+            TargetPreset("adoc_md", "Markdown", "AsciiDoc 转 Markdown", ConversionMode.LIGHT_MARKUP, "md", "adoc asciidoc 转 markdown md", "标题/粗斜体/代码块子集转换", sourceWhitelist = setOf(SourceFormat.ADOC)),
+            TargetPreset("adoc_html", "HTML", "AsciiDoc 转 HTML", ConversionMode.LIGHT_MARKUP, "html", "adoc asciidoc 转 html", "基础子集转 HTML", sourceWhitelist = setOf(SourceFormat.ADOC)),
+            TargetPreset("adoc_txt", "纯文本", "AsciiDoc 提取纯文本", ConversionMode.LIGHT_MARKUP, "txt", "adoc asciidoc 提取纯文本 txt", "去标记输出纯文本", sourceWhitelist = setOf(SourceFormat.ADOC)),
+            TargetPreset("org_md", "Markdown", "Org 文档转 Markdown", ConversionMode.LIGHT_MARKUP, "md", "org emacs orgmode 转 markdown md", "星号标题/链接/源码块转换", sourceWhitelist = setOf(SourceFormat.ORG)),
+            TargetPreset("org_html", "HTML", "Org 文档转 HTML", ConversionMode.LIGHT_MARKUP, "html", "org 转 html 网页", "基础子集转 HTML", sourceWhitelist = setOf(SourceFormat.ORG)),
+            TargetPreset("org_txt", "纯文本", "Org 提取纯文本", ConversionMode.LIGHT_MARKUP, "txt", "org 提取纯文本 txt", "去标记输出纯文本", sourceWhitelist = setOf(SourceFormat.ORG))
         )
 
         return list.distinctBy { it.id }

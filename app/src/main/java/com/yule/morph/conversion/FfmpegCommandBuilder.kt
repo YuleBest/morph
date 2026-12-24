@@ -32,8 +32,12 @@ object FfmpegCommandBuilder {
             "-c:a", params.format.codecName
         )
         params.effectiveBitrate?.let { args += listOf("-b:a", it) }
-        params.sampleRate?.takeIf { it > 0 }?.let { args += listOf("-ar", it.toString()) }
-        params.channels?.takeIf { it > 0 }?.let { args += listOf("-ac", it.toString()) }
+        if (params.format.codecName == "pcm_mulaw" || params.format.codecName == "pcm_alaw") {
+            args += listOf("-ar", "8000", "-ac", "1")
+        } else {
+            params.sampleRate?.takeIf { it > 0 }?.let { args += listOf("-ar", it.toString()) }
+            params.channels?.takeIf { it > 0 }?.let { args += listOf("-ac", it.toString()) }
+        }
         if (params.format == AudioOutputFormat.MP3) {
             args += listOf("-id3v2_version", "3")
         }
@@ -94,6 +98,11 @@ object FfmpegCommandBuilder {
             ImageOutputFormat.PCX -> args += listOf("-c:v", "pcx")
             ImageOutputFormat.QOI -> args += listOf("-c:v", "qoi")
             ImageOutputFormat.SGI -> args += listOf("-c:v", "sgi")
+            ImageOutputFormat.PPM -> args += listOf("-c:v", "ppm", "-pix_fmt", "rgb24")
+            ImageOutputFormat.PGM -> args += listOf("-c:v", "pgm", "-pix_fmt", "gray")
+            ImageOutputFormat.PBM -> args += listOf("-c:v", "pbm", "-pix_fmt", "monow")
+            ImageOutputFormat.PAM -> args += listOf("-c:v", "pam", "-pix_fmt", "rgba")
+            ImageOutputFormat.JP2 -> args += listOf("-c:v", "jpeg2000", "-pix_fmt", "rgb24")
             ImageOutputFormat.ICO, ImageOutputFormat.ICNS -> error("Icon formats use dedicated multi-size renderer")
         }
         args += outputPath
@@ -399,6 +408,27 @@ object FfmpegCommandBuilder {
     fun buildAudioStreamCopyToMp4(binaryPath: String, inputPath: String, outputPath: String): List<String> {
         val args = prefix(binaryPath)
         args += listOf("-i", inputPath, "-map", "0:a:0", "-vn", "-c:a", "copy", "-f", "ipod", outputPath)
+        return args
+    }
+
+    fun buildAudioFilterGraph(
+        binaryPath: String,
+        inputPath: String,
+        outputPath: String,
+        format: AudioOutputFormat,
+        filterGraph: String? = null,
+        extraFilters: List<String> = emptyList()
+    ): List<String> {
+        val args = prefix(binaryPath)
+        args += listOf("-i", inputPath, "-map", "0:a:0", "-vn")
+        val allFilters = mutableListOf<String>()
+        if (!filterGraph.isNullOrBlank()) allFilters.add(filterGraph)
+        allFilters.addAll(extraFilters)
+        if (allFilters.isNotEmpty()) args += listOf("-af", allFilters.joinToString(","))
+        args += listOf("-c:a", format.codecName)
+        format.defaultBitrate?.let { args += listOf("-b:a", it) }
+        format.containerName?.let { args += listOf("-f", it) }
+        args += outputPath
         return args
     }
 }

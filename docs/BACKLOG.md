@@ -4,21 +4,17 @@
 
 ## 0. 已完成批次速览
 
+- 第四批：PPTX/ODF 提取（TXT/MD/CSV）、PSD 合成预览转 PNG/JPG、CBR/CB7 漫画转 PDF、音频输出新增 CAF/AU/电话 μ-law/A-law、Netpbm（PPM/PGM/PBM/PAM）与 JPEG2000 输出；音频响度标准化 loudnorm、FFT 降噪 afftdn、淡入淡出 afade、音量增益 volume、人声低切清理；MHTML 转独立 HTML/TXT、MicroDVD 字幕全矩阵互通、TTF↔WOFF 纯 JVM 互转、二维码生成与图片识码（ZXing）；XML/INI/Properties/TOML ↔ JSON、RST/AsciiDoc/Org → Markdown/HTML/TXT；新增内置「单位换算」专区（长度/面积/体积/重量/温度/速度/压强/功率/进制/时间戳-时间）。
+
 - 第一批：音频扩展与视频提取、图片专业格式与 ICNS、APNG 动图、图片/PDF 互转、SRT/VTT/ASS/LRC 字幕互转、XLSX↔CSV 与 DOCX 提取、SVG 矢量工具。
 - 第二批（本批）：EPUB 读写与 FB2 读取、TXT/HTML/Markdown 与电子书互转、无 DRM PalmDOC MOBI 提取文本；CBZ↔PDF；PDFBox 合并与页码范围提取（保留矢量、不支持加密 PDF）；ZIP/7Z/TAR/TAR.GZ 打包与 ZIP/7Z/RAR/TAR/GZ/TAR.GZ 解压（支持传统 RAR 密码尝试，不支持加密 ZIP）；SMI/TTML 字幕加入互转矩阵；Markdown↔HTML/TXT、CSV/JSON/YAML 互转；调色板 GPL/PAL/ACT/HEX/JSON/色卡 PNG；播放列表 M3U/PLS/XSPF。并增加按文件独立设定目标格式、任务页按格式筛选与全局精简文案。
 
-## 1. 后续轻松可做（仍未实现）
+## 1. 后续仍可做的轻松项（剩余）
 
-- 电子书 HTML 互转保留更多样式、CBR/CB7 漫画压缩包直接转 PDF（已有 RAR/7z 解压底层，加路由即可）。
-- PDF 整理增强扩展：按 N 页分组拆分为多个 PDF 打 ZIP、页面旋转（90/180/270）、已知密码解密另存（PDFBox 已集成，仅需补路由与参数）。
-- 压缩包增强：`TAR.BZ2 / TAR.XZ` 解压（Commons Compress 已带 BZip2 解码，xz 已集成）、单文件 `BZ2 / XZ` 压缩解压、传统 ZipCrypto 密码 ZIP 解压（若换更高版本 Commons Compress 并验证 Android 兼容）或明确密码提示优化。
-- 字幕 `MicroDVD(.sub)`（需提供帧率参数）。
-- 地理与办公简单数据：`GeoJSON / KML / GPX ↔ GeoJSON/CSV`、`vCard (.vcf) ↔ CSV`（处理折行 folding 与 UTF-8）、`iCalendar (.ics) ↔ CSV`。
-- 3D 基础网格：`STL ↔ OBJ`（三角面片顶点读写，不含材质动画）。
-- 音频小工具：`音频拼接合并`（FFmpeg `concat` 滤镜重编码，先统一采样率声道）、`音频裁剪区间`（`-ss`/`-to`）、`倍速变速不变调`（`atempo` 链）、`音量增益/响度标准化`（`loudnorm`）。
-- 音频原音轨直拷（`-c:a copy`，不重编码秒转，需先探测编码类型匹配目标容器）。
-- 更多现成 FFmpeg 原生编码格式：`CAF / AU` 音频容器、`PPM` 位图、JPEG 2000 codestream 试验支持。
-- 邮件与网页文本：`EML / MHTML → HTML/TXT/附件 ZIP`（纯 MIME 解析，base64/quoted-printable 解码，图片内联 base64）。
+- 纯 FFmpeg 额外冷门容器/编码（CAF/AU/电话 μ-law/A-law/Netpbm/JP2 已在第四批加入输出）。剩余如音频 `W64 / RF64` 或更多 FFmpeg 内置滤镜（均衡器 EQ 频段、混响、立体声加宽）。
+- 加密 PDF 处理：需把排除的 BouncyCastle 加回来并补 R8 规则，才能做已知密码解锁另存与加密码。
+- 电子书样式增强、老 DOC/XLS OLE 简单文本抽取（非高保真）。
+- MicroDVD 导入与全部字幕格式双向已支持；其余字幕如 Blu-ray SUP 需要 OCR。
 
 ## 2. 难做但有条件可做（需要专门权衡包体、原生库或许可）
 

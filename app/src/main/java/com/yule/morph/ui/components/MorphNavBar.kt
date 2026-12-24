@@ -13,6 +13,8 @@ import androidx.compose.material.icons.outlined.Transform
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
@@ -29,6 +31,7 @@ enum class MorphTab(
     val unselectedIcon: ImageVector
 ) {
     CONVERT("转换", Icons.Rounded.Transform, Icons.Outlined.Transform),
+    UNIT("换算", Icons.Rounded.Calculate, Icons.Outlined.Calculate),
     TASKS("任务", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt),
     SETTINGS("设置", Icons.Rounded.Settings, Icons.Outlined.Settings)
 }

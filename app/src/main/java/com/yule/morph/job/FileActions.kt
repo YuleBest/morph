@@ -202,6 +202,25 @@ object FileActions {
             }
             ConversionMode.PDF_ROTATE -> "application/pdf"
             ConversionMode.PDF_SPLIT -> "application/zip"
+            ConversionMode.OFFICE_EXTRA -> when (task.targetToken) {
+                "csv" -> "text/csv"
+                "md" -> "text/markdown"
+                else -> "text/plain"
+            }
+            ConversionMode.PSD -> if (task.targetToken == "jpg") "image/jpeg" else "image/png"
+            ConversionMode.QR -> if (task.targetToken == "qr_txt") "text/plain" else "image/png"
+            ConversionMode.FONT_CONVERT -> if (task.targetToken == "ttf") "font/ttf" else "font/woff"
+            ConversionMode.STRUCTURED_DATA -> when (task.targetToken) {
+                "json" -> "application/json"
+                "xml" -> "application/xml"
+                else -> "text/plain"
+            }
+            ConversionMode.MHTML -> if (task.targetToken == "txt") "text/plain" else "text/html"
+            ConversionMode.LIGHT_MARKUP -> when (task.targetToken) {
+                "html" -> "text/html"
+                "md" -> "text/markdown"
+                else -> "text/plain"
+            }
         }
     }
 

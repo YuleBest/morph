@@ -211,13 +211,15 @@ object ExtendedExecutors {
             "LRC" -> com.yule.morph.conversion.SubtitleFormat.LRC
             "SMI" -> com.yule.morph.conversion.SubtitleFormat.SMI
             "TTML" -> com.yule.morph.conversion.SubtitleFormat.TTML
+            "MICRODVD" -> com.yule.morph.conversion.SubtitleFormat.MICRODVD
             else -> SubtitleCodec.detectFormat(text, info.extension)
         }
-        val cues = SubtitleCodec.parse(text, sourceFormat)
+        val fps = task.subtitleParams?.fps ?: 25.0
+        val cues = SubtitleCodec.parse(text, sourceFormat, fps)
         if (cues.isEmpty()) throw IllegalArgumentException("未解析到字幕条目，可在上方手动修改「源格式」后重试")
         val target = SubtitleCodec.parseFormatToken(task.targetToken)
         val strip = task.subtitleParams?.stripTags ?: true
-        val outText = SubtitleCodec.serialize(cues, target, strip)
+        val outText = SubtitleCodec.serialize(cues, target, strip, fps)
         val outFile = File(workDir, "subtitle_out.${target.extension}")
         outFile.writeText(outText, Charsets.UTF_8)
         return OutputCommitter.commit(

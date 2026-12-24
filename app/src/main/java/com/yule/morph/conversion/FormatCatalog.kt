@@ -29,7 +29,11 @@ enum class AudioOutputFormat(
     AAC_RAW("aac", "audio/aac", "AAC 裸流 (.aac)", "AAC", "aac", containerName = "adts", defaultBitrate = "192k"),
     AC3("ac3", "audio/ac3", "AC3 杜比环绕", "AC3", "ac3", containerName = "ac3", defaultBitrate = "192k"),
     WMA("wma", "audio/x-ms-wma", "WMA", "WMA", "wmav2", containerName = "asf", defaultBitrate = "128k"),
-    AIFF("aiff", "audio/aiff", "AIFF 无损", "AIFF", "pcm_s16be");
+    AIFF("aiff", "audio/aiff", "AIFF 无损", "AIFF", "pcm_s16be"),
+    CAF("caf", "audio/x-caf", "CAF 音频 (Apple CoreAudio)", "CAF", "pcm_s16le", containerName = "caf"),
+    AU("au", "audio/basic", "AU 音频 (.au)", "AU", "pcm_s16be", containerName = "au"),
+    WAV_MULAW("wav", "audio/wav", "WAV 电话录音 (μ-law 8k)", "μ-law", "pcm_mulaw", containerName = "wav", supportsSampleRate = false, supportsChannels = false),
+    WAV_ALAW("wav", "audio/wav", "WAV 电话录音 (A-law 8k)", "A-law", "pcm_alaw", containerName = "wav", supportsSampleRate = false, supportsChannels = false);
 
     val supportsBitrate: Boolean
         get() = defaultBitrate != null
@@ -54,7 +58,12 @@ enum class ImageOutputFormat(
     TGA("tga", "image/x-targa", "TGA 贴图", "TGA", supportsQuality = false, supportsAlpha = true, inSystemGallery = false),
     PCX("pcx", "image/x-pcx", "PCX 图像", "PCX", supportsQuality = false, supportsAlpha = false, inSystemGallery = false),
     QOI("qoi", "image/qoi", "QOI 快速无损", "QOI", supportsQuality = false, supportsAlpha = true, inSystemGallery = false),
-    SGI("sgi", "image/x-sgi-rgb", "SGI 图像", "SGI", supportsQuality = false, supportsAlpha = true, inSystemGallery = false)
+    SGI("sgi", "image/x-sgi-rgb", "SGI 图像", "SGI", supportsQuality = false, supportsAlpha = true, inSystemGallery = false),
+    PPM("ppm", "image/x-portable-pixmap", "PPM 位图", "PPM", supportsQuality = false, supportsAlpha = false, inSystemGallery = false),
+    PGM("pgm", "image/x-portable-graymap", "PGM 灰度位图", "PGM", supportsQuality = false, supportsAlpha = false, inSystemGallery = false),
+    PBM("pbm", "image/x-portable-bitmap", "PBM 二值位图", "PBM", supportsQuality = false, supportsAlpha = false, inSystemGallery = false),
+    PAM("pam", "image/x-portable-arbitrarymap", "PAM 通用位图", "PAM", supportsQuality = false, supportsAlpha = true, inSystemGallery = false),
+    JP2("jp2", "image/jp2", "JPEG 2000 (.jp2)", "JP2", supportsQuality = false, supportsAlpha = true, inSystemGallery = false)
 }
 
 enum class SpecialImageWorkflow(val label: String, val outputLabel: String) {

@@ -8,7 +8,8 @@ enum class SubtitleFormat(val extension: String, val label: String, val mimeType
     ASS("ass", "ASS 字幕", "text/plain"),
     LRC("lrc", "LRC 歌词", "text/plain"),
     SMI("smi", "SAMI 字幕 (.smi)", "text/plain"),
-    TTML("ttml", "TTML 字幕 (.ttml)", "text/plain")
+    TTML("ttml", "TTML 字幕 (.ttml)", "text/plain"),
+    MICRODVD("sub", "MicroDVD 字幕 (.sub)", "text/plain")
 }
 
 data class SubtitleCue(
@@ -28,6 +29,7 @@ object SubtitleCodec {
         "lrc" -> SubtitleFormat.LRC
         "smi" -> SubtitleFormat.SMI
         "ttml" -> SubtitleFormat.TTML
+        "sub" -> SubtitleFormat.MICRODVD
         else -> SubtitleFormat.SRT
     }
 
@@ -43,18 +45,20 @@ object SubtitleCodec {
                 SubtitleFormat.ASS
             Regex("""(?m)^\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->""").containsMatchIn(head) -> SubtitleFormat.SRT
             lrcTagRegex.containsMatchIn(head) -> SubtitleFormat.LRC
+            Regex("""(?m)^\s*\{\d+\}\{\d+\}""").containsMatchIn(head) -> SubtitleFormat.MICRODVD
             else -> when (fallbackExtension.lowercase()) {
                 "vtt" -> SubtitleFormat.VTT
                 "ass", "ssa" -> SubtitleFormat.ASS
                 "lrc" -> SubtitleFormat.LRC
                 "smi" -> SubtitleFormat.SMI
                 "ttml", "xml" -> if (head.contains("<p ") && head.contains("begin=")) SubtitleFormat.TTML else SubtitleFormat.SRT
+                "sub" -> SubtitleFormat.MICRODVD
                 else -> SubtitleFormat.SRT
             }
         }
     }
 
-    fun parse(text: String, format: SubtitleFormat): List<SubtitleCue> {
+    fun parse(text: String, format: SubtitleFormat, fps: Double = 25.0): List<SubtitleCue> {
         val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
         return when (format) {
             SubtitleFormat.SRT, SubtitleFormat.VTT -> parseArrowCues(normalized)
@@ -62,10 +66,11 @@ object SubtitleCodec {
             SubtitleFormat.LRC -> parseLrc(normalized)
             SubtitleFormat.SMI -> parseSmi(normalized)
             SubtitleFormat.TTML -> parseTtml(normalized)
+            SubtitleFormat.MICRODVD -> parseMicroDvd(normalized, fps)
         }
     }
 
-    fun serialize(cues: List<SubtitleCue>, target: SubtitleFormat, stripTags: Boolean = true): String =
+    fun serialize(cues: List<SubtitleCue>, target: SubtitleFormat, stripTags: Boolean = true, fps: Double = 25.0): String =
         when (target) {
             SubtitleFormat.SRT -> serializeSrt(cues, stripTags)
             SubtitleFormat.VTT -> "WEBVTT\n\n" + serializeBody(cues, SubtitleFormat.VTT, stripTags)
@@ -73,7 +78,37 @@ object SubtitleCodec {
             SubtitleFormat.LRC -> serializeLrc(cues, stripTags)
             SubtitleFormat.SMI -> serializeSmi(cues, stripTags)
             SubtitleFormat.TTML -> serializeTtml(cues, stripTags)
+            SubtitleFormat.MICRODVD -> serializeMicroDvd(cues, stripTags, fps)
         }
+
+    private fun parseMicroDvd(text: String, fps: Double): List<SubtitleCue> {
+        require(fps > 0) { "帧率必须大于 0" }
+        val out = mutableListOf<SubtitleCue>()
+        val regex = Regex("""^\s*\{(\d+)\}\{(\d+)\}(.*)$""")
+        for (line in text.split('\n')) {
+            val m = regex.find(line) ?: continue
+            val sf = m.groupValues[1].toLongOrNull() ?: continue
+            val ef = m.groupValues[2].toLongOrNull() ?: continue
+            val startMs = kotlin.math.round(sf * 1000.0 / fps).toLong()
+            val endMs = kotlin.math.round(ef * 1000.0 / fps).toLong().coerceAtLeast(startMs)
+            val raw = m.groupValues[3].trimEnd('\r').replace('|', '\n')
+            out.add(SubtitleCue(startMs, endMs, cleanText(raw, stripTags = false).ifBlank { raw.trim() }))
+        }
+        return out.sortedBy { it.startMs }
+    }
+
+    private fun serializeMicroDvd(cues: List<SubtitleCue>, stripTags: Boolean, fps: Double): String {
+        require(fps > 0) { "帧率必须大于 0" }
+        val sb = StringBuilder()
+        for (c in cues) {
+            val sf = kotlin.math.round(c.startMs * fps / 1000.0).toLong()
+            val ef = kotlin.math.round(c.endMs * fps / 1000.0).toLong().coerceAtLeast(sf + 1)
+            val clean = if (stripTags) c.text.replace(Regex("""\{[^}]*\}"""), "") else c.text
+            val body = clean.trim().replace('\n', '|')
+            sb.append('{').append(sf).append("}{").append(ef).append('}').append(body).append('\n')
+        }
+        return sb.toString()
+    }
 
     fun cleanText(text: String, stripTags: Boolean): String {
         if (!stripTags) return text
