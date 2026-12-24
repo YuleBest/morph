@@ -78,7 +78,7 @@ for tool in "$CC" "$CXX" "$AR" "$RANLIB" "$STRIP" "$READELF"; do
 done
 
 SYSROOT="$TOOLCHAIN/sysroot"
-TARGET_FLAGS="-O2 -pipe -fPIC --sysroot=$SYSROOT -D__ANDROID_API__=$API_LEVEL -Wno-unused-command-line-argument"
+TARGET_FLAGS="-O2 -pipe -fPIC --sysroot=$SYSROOT -Wno-unused-command-line-argument"
 export CFLAGS="$TARGET_FLAGS -I$PREFIX/include"
 export CPPFLAGS="-I$PREFIX/include"
 export LDFLAGS="-L$PREFIX/lib -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
@@ -136,7 +136,9 @@ unpack_tarball() {
 }
 
 build_autotools() {
-  local name="$1" archive="$2" stamp="$PREFIX/.built-${name}"
+  local name="$1"
+  local archive="$2"
+  local stamp="$PREFIX/.built-${name}"
   shift 2
   if [ -f "$stamp" ] && ls "$PREFIX/lib/lib${name}"*.a >/dev/null 2>&1; then
     echo "Using cached library: $name"
@@ -170,7 +172,7 @@ if [ ! -f "$PREFIX/.built-zlib" ] || [ ! -f "$PREFIX/lib/libz.a" ]; then
   (
     cd "$ZLIB_SRC"
     CHOST="$TRIPLE" ./configure --static --prefix="$PREFIX"
-    make -j"$JOBS"
+    make -j"$JOBS" libz.a
     make install
   )
   touch "$PREFIX/.built-zlib"
