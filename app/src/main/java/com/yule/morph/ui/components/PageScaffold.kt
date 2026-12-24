@@ -22,7 +22,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,10 +29,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.yule.morph.ui.theme.LocalBackgroundBlurEnabled
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -112,8 +108,10 @@ fun MaterialPageScaffold(
 
 /**
  * Clean HyperOS Miuix page scaffold: solid Miuix surface, preference cards with 12.dp margins,
- * GlassTopAppBar sampling the list only when runtime blur is supported and enabled.
+ * native Miuix collapsible TopAppBar. Content extends edge-to-edge under floating bottom overlays.
  */
+val LocalBottomOverlayPadding = androidx.compose.runtime.staticCompositionLocalOf { 16.dp }
+
 @Composable
 fun MiuixPageScaffold(
     title: String,
@@ -123,67 +121,43 @@ fun MiuixPageScaffold(
     bottomBar: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit
 ) {
-    val backgroundBlurEnabled = LocalBackgroundBlurEnabled.current
-    val backdrop = rememberBlurBackdrop(backgroundBlurEnabled)
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
     val surface = MiuixTheme.colorScheme.surface
+    val extraBottom = LocalBottomOverlayPadding.current
 
     top.yukonga.miuix.kmp.basic.Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = surface,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            if (backdrop != null) {
-                GlassTopAppBar(
-                    title = title,
-                    subtitle = subtitle,
-                    backdrop = backdrop,
-                    scrollBehavior = scrollBehavior,
-                    progressiveBlur = true,
-                    navigationIcon = navigationIcon,
-                    actions = actions
-                )
-            } else {
-                top.yukonga.miuix.kmp.basic.TopAppBar(
-                    title = title,
-                    subtitle = subtitle,
-                    navigationIcon = navigationIcon,
-                    actions = actions,
-                    scrollBehavior = scrollBehavior
-                )
-            }
+            top.yukonga.miuix.kmp.basic.TopAppBar(
+                title = title,
+                subtitle = subtitle,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                scrollBehavior = scrollBehavior
+            )
         },
         bottomBar = bottomBar
     ) { innerPadding ->
-        Box(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(surface)
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-        ) {
-            CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .overScrollVertical(
-                            onOffsetChanged = { offset ->
-                                scrollBehavior.state.overscrollOffset = offset
-                            }
-                        )
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    overscrollEffect = null,
-                    contentPadding = remember(innerPadding) {
-                        PaddingValues(
-                            top = innerPadding.calculateTopPadding(),
-                            bottom = innerPadding.calculateBottomPadding() + 16.dp
-                        )
-                    },
-                    content = content
+                .overScrollVertical(
+                    onOffsetChanged = { offset ->
+                        scrollBehavior.state.overscrollOffset = offset
+                    }
                 )
-            }
-        }
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            overscrollEffect = null,
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding(),
+                bottom = innerPadding.calculateBottomPadding() + extraBottom
+            ),
+            content = content
+        )
     }
 }
-

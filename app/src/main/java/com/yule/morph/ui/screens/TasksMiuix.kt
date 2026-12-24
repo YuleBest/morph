@@ -28,7 +28,7 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.TabRow
+import com.yule.morph.ui.components.MiuixSegmentedControl
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -53,13 +53,13 @@ internal fun TasksMiuix(
         }
     ) {
         item(key = "status_filter") {
-            TabRow(
-                TaskFilter.entries.map { it.label },
-                TaskFilter.entries.indexOf(state.statusFilter).coerceAtLeast(0),
-                { idx -> actions.onStatusFilterChange(TaskFilter.entries[idx]) },
+            MiuixSegmentedControl(
+                options = TaskFilter.entries.map { it.label },
+                selectedIndex = TaskFilter.entries.indexOf(state.statusFilter).coerceAtLeast(0),
+                onSelect = { idx -> actions.onStatusFilterChange(TaskFilter.entries[idx]) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
 

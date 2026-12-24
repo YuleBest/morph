@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -24,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.yule.morph.conversion.TargetCatalog
@@ -34,6 +37,7 @@ import com.yule.morph.job.InputInspector
 import com.yule.morph.ui.components.FirstRunBatteryPrompt
 import com.yule.morph.ui.components.MorphBottomBar
 import com.yule.morph.ui.components.MorphTab
+import com.yule.morph.ui.components.LocalBottomOverlayPadding
 import com.yule.morph.ui.components.rememberBlurBackdrop
 import com.yule.morph.ui.navigation.Route
 import com.yule.morph.ui.screens.ConvertSetupScreen
@@ -185,6 +189,8 @@ private fun MainTabsScaffold(
     val isMiuix = LocalUiMode.current == UiMode.Miuix
     val backgroundBlurEnabled = LocalBackgroundBlurEnabled.current && isMiuix
     val hostBackdrop = rememberBlurBackdrop(backgroundBlurEnabled)
+    val density = LocalDensity.current
+    val navBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
 
     val selectTab: (MorphTab) -> Unit = { tab ->
         if (tab !in visitedTabs) visitedTabs.add(tab)
@@ -212,40 +218,81 @@ private fun MainTabsScaffold(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(appBackgroundColor())
-            .imePadding()
-    ) {
+    if (isMiuix) {
+        // Full-bleed content recorded into one backdrop; floating glass bar samples it from above.
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .then(if (hostBackdrop != null) Modifier.layerBackdrop(hostBackdrop) else Modifier)
+                .fillMaxSize()
+                .background(appBackgroundColor())
+                .imePadding()
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 1,
-                verticalAlignment = Alignment.Top
-            ) { page ->
-                val tab = MorphTab.entries[page]
-                if (tab !in visitedTabs) return@HorizontalPager
-                when (tab) {
-                    MorphTab.CONVERT -> HomeScreen(
-                        onNavigateToConvert = onNavigateToConvert,
-                        onShowMessage = onShowMessage
-                    )
-                    MorphTab.TASKS -> TasksScreen()
-                    MorphTab.SETTINGS -> SettingsScreen()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (hostBackdrop != null) Modifier.layerBackdrop(hostBackdrop) else Modifier)
+            ) {
+                CompositionLocalProvider(LocalBottomOverlayPadding provides (navBottomDp + 72.dp)) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    beyondViewportPageCount = 1,
+                    verticalAlignment = Alignment.Top
+                ) { page ->
+                    val tab = MorphTab.entries[page]
+                    if (tab !in visitedTabs) return@HorizontalPager
+                    when (tab) {
+                        MorphTab.CONVERT -> HomeScreen(
+                            onNavigateToConvert = onNavigateToConvert,
+                            onShowMessage = onShowMessage
+                        )
+                        MorphTab.TASKS -> TasksScreen()
+                        MorphTab.SETTINGS -> SettingsScreen()
+                    }
+                }
                 }
             }
+            MorphBottomBar(
+                selectedTab = MorphTab.entries.getOrElse(selectedTabIndex) { MorphTab.CONVERT },
+                onSelectTab = { tab -> selectTab(tab) },
+                backdrop = hostBackdrop,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 8.dp)
+            )
         }
-        MorphBottomBar(
-            selectedTab = MorphTab.entries.getOrElse(selectedTabIndex) { MorphTab.CONVERT },
-            onSelectTab = { tab -> selectTab(tab) },
-            backdrop = hostBackdrop
-        )
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(appBackgroundColor())
+                .imePadding()
+        ) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    beyondViewportPageCount = 1,
+                    verticalAlignment = Alignment.Top
+                ) { page ->
+                    val tab = MorphTab.entries[page]
+                    if (tab !in visitedTabs) return@HorizontalPager
+                    when (tab) {
+                        MorphTab.CONVERT -> HomeScreen(
+                            onNavigateToConvert = onNavigateToConvert,
+                            onShowMessage = onShowMessage
+                        )
+                        MorphTab.TASKS -> TasksScreen()
+                        MorphTab.SETTINGS -> SettingsScreen()
+                    }
+                }
+                }
+            }
+            MorphBottomBar(
+                selectedTab = MorphTab.entries.getOrElse(selectedTabIndex) { MorphTab.CONVERT },
+                onSelectTab = { tab -> selectTab(tab) },
+                backdrop = null
+            )
+        }
     }
 }

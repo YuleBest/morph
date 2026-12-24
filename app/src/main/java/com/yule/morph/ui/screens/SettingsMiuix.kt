@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +24,7 @@ import com.yule.morph.ui.components.MiuixPageScaffold
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRow
+import com.yule.morph.ui.components.MiuixSegmentedControl
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -45,11 +46,11 @@ internal fun SettingsMiuix(
                     title = "界面风格",
                     summary = if (state.uiMode == UiMode.Miuix) "当前：Miuix（HyperOS）" else "当前：Material 3 Expressive"
                 )
-                TabRow(
-                    listOf("Material", "Miuix"),
-                    if (state.uiMode == UiMode.Material) 0 else 1,
-                    { idx -> actions.onUiModeChange(if (idx == 0) UiMode.Material else UiMode.Miuix) },
-                    modifier = Modifier.fillMaxWidth()
+                Spacer(Modifier.height(10.dp))
+                MiuixSegmentedControl(
+                    options = listOf("Material", "Miuix"),
+                    selectedIndex = if (state.uiMode == UiMode.Material) 0 else 1,
+                    onSelect = { idx -> actions.onUiModeChange(if (idx == 0) UiMode.Material else UiMode.Miuix) }
                 )
             }
         }

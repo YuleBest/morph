@@ -70,7 +70,8 @@ enum class MorphTab(
 fun MorphBottomBar(
     selectedTab: MorphTab,
     onSelectTab: (MorphTab) -> Unit,
-    backdrop: Backdrop? = null
+    backdrop: Backdrop? = null,
+    modifier: Modifier = Modifier
 ) {
     if (LocalUiMode.current == UiMode.Material) {
         ShortNavigationBar(
@@ -114,9 +115,7 @@ fun MorphBottomBar(
                 MorphTab.entries.getOrNull(index)?.let(onSelectTab)
             },
             backdrop = backdrop,
-            modifier = Modifier
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
+            modifier = modifier.padding(horizontal = 24.dp)
         )
     }
 }
