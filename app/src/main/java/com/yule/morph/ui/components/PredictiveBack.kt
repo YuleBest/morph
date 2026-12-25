@@ -1,6 +1,7 @@
 package com.yule.morph.ui.components
 
 import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.yule.morph.data.SettingsRepository
 import com.yule.morph.ui.theme.appBackgroundColor
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -78,21 +82,33 @@ fun PredictiveBackContainer(
     backgroundContent: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    PredictiveBackHandler(enabled = enabled) { progressFlow: Flow<BackEventCompat> ->
+    val predictiveEnabled by SettingsRepository.predictiveBackEnabled.collectAsState()
+
+    LaunchedEffect(predictiveEnabled) {
+        if (!predictiveEnabled) {
+            state.progress.snapTo(0f)
+            state.resetAll()
+        }
+    }
+
+    // Switch OFF: standard BackHandler + ordinary AnimatedContent transitions (no gesture transforms).
+    BackHandler(enabled = enabled && !predictiveEnabled, onBack = onBack)
+
+    PredictiveBackHandler(enabled = enabled && predictiveEnabled) { progressFlow: Flow<BackEventCompat> ->
         try {
             progressFlow.collect { event ->
-                val sign = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-                state.updateRender(active = event.progress > 0f || state.activeForRender, sign = sign)
+                state.updateRender(active = true, sign = 1f)
                 state.progress.snapTo(event.progress.coerceIn(0f, 1f))
             }
-            // Gesture committed: finish remaining slide and pop cleanly.
-            state.updateRender(active = true, sign = state.directionSign)
-            state.progress.animateTo(1f, animationSpec = tween(90, easing = FastOutLinearInEasing))
+            // Gesture committed: push current page fully off left edge, then swap route without transition.
+            state.updateRender(active = true, sign = 1f)
+            state.progress.animateTo(1f, animationSpec = tween(80, easing = FastOutLinearInEasing))
             state.markSuppressNext()
-            state.resetAll()
             onBack()
+            state.progress.snapTo(0f)
+            state.resetAll()
         } catch (ce: CancellationException) {
-            // Gesture cancelled: spring back to identity in NonCancellable scope.
+            // Gesture cancelled: spring back to identity before removing preview.
             withContext(NonCancellable) {
                 try {
                     state.progress.animateTo(
@@ -132,7 +148,7 @@ fun PredictiveBackContainer(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = if (state.activeForRender) state.progress.value else 0f
+                    val p = if (predictiveEnabled && state.activeForRender) state.progress.value else 0f
                     val spec = PredictiveBackMath.compute(p, state.directionSign, size.width)
                     scaleX = spec.foregroundScale
                     scaleY = spec.foregroundScale

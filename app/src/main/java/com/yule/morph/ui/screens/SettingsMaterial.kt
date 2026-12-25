@@ -262,6 +262,24 @@ private fun LazyListScope.settingsAppearanceItems(
         }
     }
 
+    item(key = "gesture_section_header") { M3SectionHeader("动效与手势") }
+    item(key = "predictive_back_switch") {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            M3SegmentedSwitchItem(
+                index = 0,
+                count = 1,
+                title = "预测性返回动画",
+                summary = if (state.predictiveBackEnabled) "已开启：边缘滑动返回时跟手向左滑出，只使用预测手势动画（不叠加普通过渡）" else "已关闭：返回时使用普通的页面滑动过渡动画，不显示跟手预览",
+                checked = state.predictiveBackEnabled,
+                onCheckedChange = actions.onPredictiveBackChange
+            )
+        }
+    }
+
     // 主题颜色
     item(key = "color_header") { M3SectionHeader("主题颜色") }
     item(key = "color_group") {

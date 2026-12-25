@@ -23,6 +23,7 @@ object SettingsRepository {
     private const val PREFS_NAME = "morph_settings_v2"
     private const val KEY_DARK_MODE = "dark_mode_override"
     private const val KEY_PURE_BLACK_BG = "pure_black_background"
+    private const val KEY_PREDICTIVE_BACK = "predictive_back_enabled"
     private const val KEY_MONET = "monet_enabled"
     private const val KEY_SEED_COLOR = "material_seed_color"
     private const val KEY_PALETTE = "theme_palette_style"
@@ -49,6 +50,9 @@ object SettingsRepository {
 
     private val _pureBlackBackground = MutableStateFlow(false)
     val pureBlackBackground: StateFlow<Boolean> = _pureBlackBackground.asStateFlow()
+
+    private val _predictiveBackEnabled = MutableStateFlow(true)
+    val predictiveBackEnabled: StateFlow<Boolean> = _predictiveBackEnabled.asStateFlow()
 
     private val _monetEnabled = MutableStateFlow(true)
     val monetEnabled: StateFlow<Boolean> = _monetEnabled.asStateFlow()
@@ -102,6 +106,7 @@ object SettingsRepository {
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _darkModeOverride.value = prefs.getInt(KEY_DARK_MODE, -1).coerceIn(-1, 1)
         _pureBlackBackground.value = prefs.getBoolean(KEY_PURE_BLACK_BG, false)
+        _predictiveBackEnabled.value = prefs.getBoolean(KEY_PREDICTIVE_BACK, true)
         _monetEnabled.value = prefs.getBoolean(KEY_MONET, true)
         _seedColor.value = prefs.getInt(KEY_SEED_COLOR, DEFAULT_SEED)
         _paletteStyle.value = enumPref(KEY_PALETTE, PaletteStyle.TonalSpot)
@@ -135,6 +140,11 @@ object SettingsRepository {
     fun setPureBlackBackground(value: Boolean) {
         _pureBlackBackground.value = value
         prefs.edit().putBoolean(KEY_PURE_BLACK_BG, value).apply()
+    }
+
+    fun setPredictiveBackEnabled(value: Boolean) {
+        _predictiveBackEnabled.value = value
+        prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, value).apply()
     }
 
     fun setMonetEnabled(value: Boolean) {

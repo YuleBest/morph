@@ -36,6 +36,7 @@ import com.yule.morph.ui.theme.copyCustomFontToInternal
 internal data class SettingsUiState(
     val darkModeOverride: Int,
     val pureBlackBackground: Boolean = false,
+    val predictiveBackEnabled: Boolean = true,
     val monetEnabled: Boolean,
     val seedColor: Int,
     val paletteStyle: PaletteStyle,
@@ -59,6 +60,7 @@ internal data class SettingsUiState(
 internal class SettingsActions(
     val onDarkModeChange: (Int) -> Unit,
     val onPureBlackChange: (Boolean) -> Unit = {},
+    val onPredictiveBackChange: (Boolean) -> Unit = {},
     val onMonetChange: (Boolean) -> Unit,
     val onSeedColorChange: (Int) -> Unit,
     val onPickPaletteStyle: () -> Unit,
@@ -116,6 +118,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
     val pureBlackBackground by SettingsRepository.pureBlackBackground.collectAsState()
+    val predictiveBackEnabled by SettingsRepository.predictiveBackEnabled.collectAsState()
     val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
     val seedColor by SettingsRepository.seedColor.collectAsState()
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
@@ -178,6 +181,7 @@ fun SettingsScreen(
     val state = SettingsUiState(
         darkModeOverride = darkModeOverride,
         pureBlackBackground = pureBlackBackground,
+        predictiveBackEnabled = predictiveBackEnabled,
         monetEnabled = monetEnabled,
         seedColor = seedColor,
         paletteStyle = paletteStyle,
@@ -202,6 +206,7 @@ fun SettingsScreen(
         SettingsActions(
             onDarkModeChange = { SettingsRepository.setDarkModeOverride(it) },
             onPureBlackChange = { SettingsRepository.setPureBlackBackground(it) },
+            onPredictiveBackChange = { SettingsRepository.setPredictiveBackEnabled(it) },
             onMonetChange = { SettingsRepository.setMonetEnabled(it) },
             onSeedColorChange = { SettingsRepository.setSeedColor(it) },
             onPickPaletteStyle = {
