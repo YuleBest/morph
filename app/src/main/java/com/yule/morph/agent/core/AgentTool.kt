@@ -28,6 +28,9 @@ data class EnvAwaitResult(
     val summary: String
 )
 
+/** Tool names that perform network requests (exchange rates via Frankfurter). */
+val NETWORK_TOOL_NAMES: Set<String> = setOf("exchange_rate")
+
 /** Fine-grained per-tool permission policy configured by the user. */
 enum class ToolPermissionMode { ALLOW, ASK, DENY }
 
@@ -75,6 +78,7 @@ interface AgentTool {
     val description: String
     val systemPromptHint: String get() = ""
     val alwaysRequiresUserInteraction: Boolean get() = false
+    val isNetworkTool: Boolean get() = name in NETWORK_TOOL_NAMES
 
     fun parametersSchema(): JsonObject
     fun spec(): ToolSpec = ToolSpec(name = name, description = description, parameters = parametersSchema().toString())

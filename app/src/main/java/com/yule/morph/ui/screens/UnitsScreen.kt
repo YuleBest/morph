@@ -63,7 +63,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yule.morph.agent.data.AiSettingsRepository
 import com.yule.morph.conversion.UnitConverter
+import androidx.compose.runtime.collectAsState
 import com.yule.morph.ui.components.AppOptionSheet
 import com.yule.morph.ui.components.M3ChoiceBlock
 import com.yule.morph.ui.components.M3SectionHeader
@@ -97,14 +99,26 @@ private val UNIT_TABS = listOf(
 
 private val UNIT_HUB_GROUPS = listOf(
     "物理量换算" to listOf("length", "area", "volume", "weight", "temperature", "speed", "pressure", "power"),
-    "进制与时间" to listOf("base", "ts")
+    "进制与时间" to listOf("base", "ts"),
+    "在线金融（需联网）" to listOf("fx")
+)
+
+private val FX_HUB_ENTRY = UnitHubEntry(
+    "fx", "汇率", "FX", "最新 / 历史 / 时间序列参考汇率 · 支持央行来源与全部币种查询（需联网）"
 )
 
 @Composable
 fun UnitsScreen(isActivePage: Boolean = true) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val networkToolsVisible by AiSettingsRepository.networkToolsVisible.collectAsState()
+    val visibleUnitTabs = remember(networkToolsVisible) {
+        if (networkToolsVisible) UNIT_TABS + FX_HUB_ENTRY else UNIT_TABS
+    }
     var selectedCatId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(networkToolsVisible) {
+        if (!networkToolsVisible && selectedCatId == "fx") selectedCatId = null
+    }
     var inputText by rememberSaveable { mutableStateOf("1") }
 
     BackHandler(enabled = isActivePage && selectedCatId != null) {
@@ -151,9 +165,10 @@ fun UnitsScreen(isActivePage: Boolean = true) {
         label = "unitsPageTransition"
     ) { currentCatId ->
         if (currentCatId == null) {
-            MaterialPageScaffold(title = "换算", subtitle = "单位换算 · 进制 · 时间戳") {
+            MaterialPageScaffold(title = "换算", subtitle = if (networkToolsVisible) "单位换算 · 进制 · 时间戳 · 汇率" else "单位换算 · 进制 · 时间戳") {
                 UNIT_HUB_GROUPS.forEach { (groupTitle, ids) ->
-                    val entries = ids.mapNotNull { id -> UNIT_TABS.firstOrNull { it.id == id } }
+                    val entries = ids.mapNotNull { id -> visibleUnitTabs.firstOrNull { it.id == id } }
+                    if (entries.isEmpty()) return@forEach
                     item(key = "hub_header_$groupTitle") { M3SectionHeader(title = groupTitle) }
                     items(
                         items = entries,
@@ -207,7 +222,7 @@ fun UnitsScreen(isActivePage: Boolean = true) {
             }
         } else {
             val chipScrollState = rememberScrollState()
-            val selectedChipIndex = UNIT_TABS.indexOfFirst { it.id == currentCatId }.coerceAtLeast(0)
+            val selectedChipIndex = visibleUnitTabs.indexOfFirst { it.id == currentCatId }.coerceAtLeast(0)
             val targetScrollPx = with(LocalDensity.current) {
                 ((selectedChipIndex - 1).coerceAtLeast(0) * 96).dp.toPx()
             }
@@ -216,7 +231,7 @@ fun UnitsScreen(isActivePage: Boolean = true) {
                     chipScrollState.scrollTo(targetScrollPx.toInt().coerceAtMost(chipScrollState.maxValue))
                 }
             }
-            val currentTitle = UNIT_TABS.firstOrNull { it.id == currentCatId }?.tabLabel ?: "换算"
+            val currentTitle = visibleUnitTabs.firstOrNull { it.id == currentCatId }?.tabLabel ?: "换算"
 
             MaterialPageScaffold(
                 title = currentTitle,
@@ -235,7 +250,7 @@ fun UnitsScreen(isActivePage: Boolean = true) {
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        UNIT_TABS.forEach { entry ->
+                        visibleUnitTabs.forEach { entry ->
                             FilterChip(
                                 selected = currentCatId == entry.id,
                                 onClick = { selectedCatId = entry.id },
@@ -255,6 +270,7 @@ fun UnitsScreen(isActivePage: Boolean = true) {
                         onCustomRadixChange = { customRadixText = it },
                         onCopy = copyText
                     )
+                    "fx" -> item(key = "fx_exchange_panel") { FxExchangePanel() }
                     "ts" -> m3TimestampPanel(
                         input = tsInput,
                         onInputChange = { tsInput = it },

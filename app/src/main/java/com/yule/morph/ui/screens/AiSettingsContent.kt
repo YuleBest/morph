@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yule.morph.agent.core.AgentRunController
 import com.yule.morph.agent.core.ToolPermissionMode
+import com.yule.morph.agent.core.NETWORK_TOOL_NAMES
 import com.yule.morph.agent.data.AiSettingsRepository
 import com.yule.morph.agent.data.ProviderProfile
 import com.yule.morph.agent.net.OkHttpHttpTransport
@@ -114,6 +115,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
     val immersiveEnabled by AiSettingsRepository.immersiveScrollEnabled.collectAsState()
     val immersiveTopBar by AiSettingsRepository.immersiveHideTopBar.collectAsState()
     val immersiveInput by AiSettingsRepository.immersiveHideInput.collectAsState()
+    val networkToolsVisible by AiSettingsRepository.networkToolsVisible.collectAsState()
 
     var editingId by rememberSaveable { mutableStateOf(activeProfileId) }
     LaunchedEffect(activeProfileId, profiles) {
@@ -645,7 +647,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
                 )
                 TextButton(onClick = { AiSettingsRepository.resetToolPermissions() }) { Text("重置全部") }
             }
-            AiSettingsRepository.knownTools.forEach { (toolName, label) ->
+            AiSettingsRepository.knownTools.filter { networkToolsVisible || it.first !in NETWORK_TOOL_NAMES }.forEach { (toolName, label) ->
                 val mode = toolPerms[toolName] ?: ToolPermissionMode.ALLOW
                 Column(
                     modifier = Modifier
@@ -654,7 +656,20 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
                         .background(MaterialTheme.colorScheme.surfaceBright)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Text(label, style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (toolName in NETWORK_TOOL_NAMES) {
+                            Text(
+                                "需联网",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.tertiaryContainer)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        Text(label, style = MaterialTheme.typography.titleSmall)
+                    }
                     Text(
                         text = when (toolName) {
                             "ask_user" -> "$toolName · 模型向你提问；拒绝则禁止它弹问题卡"
@@ -729,7 +744,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
         ) {
             M3SegmentedSwitchItem(
                 index = 0,
-                count = 3,
+                count = 4,
                 title = "自动执行转换任务",
                 summary = if (autoExecute) "已开启：预检通过后直接入队（可被上方工具权限覆盖）" else "默认关闭：AI 提交转换前会弹确认卡，由你把关",
                 checked = autoExecute,
@@ -737,15 +752,23 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 1,
-                count = 3,
+                count = 4,
                 title = "禁用 AI 联网",
-                summary = if (networkDisabled) "当前已禁止 AI 一切网络请求（本地转换不受影响）" else "开启后 AI 所有请求（含拉取模型）会在本地直接拦截，随时可关回",
+                summary = if (networkDisabled) "当前已禁止 AI 一切网络请求（含汇率工具：仍展示给模型但调用返回错误并提醒你开联网）" else "开启后 AI 所有请求（含拉取模型与汇率查询）会被拦截，汇率工具仍会展示给模型",
                 checked = networkDisabled,
                 onCheckedChange = { AiSettingsRepository.setNetworkDisabled(it) }
             )
             M3SegmentedSwitchItem(
                 index = 2,
-                count = 3,
+                count = 4,
+                title = "联网工具展示",
+                summary = if (networkToolsVisible) "默认开启：换算页展示「汇率」，工具权限列表与模型工具列表展示联网工具（带「需联网」徽标）" else "已关闭：不展示汇率换算与联网工具，模型也不会获得联网工具",
+                checked = networkToolsVisible,
+                onCheckedChange = { AiSettingsRepository.setNetworkToolsVisible(it) }
+            )
+            M3SegmentedSwitchItem(
+                index = 3,
+                count = 4,
                 title = "思考与工具过程默认展开",
                 summary = if (processDefaultExpanded) "默认展开显示思考与工具调用过程（仍可手动折叠）" else "默认折叠成小卡片，保持界面干净；点击卡片可临时展开查看",
                 checked = processDefaultExpanded,

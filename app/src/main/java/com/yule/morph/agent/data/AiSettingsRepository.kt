@@ -38,6 +38,7 @@ object AiSettingsRepository {
     private const val KEY_IMMERSIVE_ENABLED = "immersive_scroll_enabled"
     private const val KEY_IMMERSIVE_TOP_BAR = "immersive_hide_top_bar"
     private const val KEY_IMMERSIVE_INPUT = "immersive_hide_input"
+    private const val KEY_NETWORK_TOOLS_VISIBLE = "network_tools_visible"
 
     val providerPresets: List<ProviderPreset> = listOf(
         ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", listOf("deepseek-chat", "deepseek-reasoner")),
@@ -67,7 +68,8 @@ object AiSettingsRepository {
         "get_task_status" to "查询任务状态",
         "cancel_tasks" to "取消后台任务",
         "rename_delivered_file" to "重命名交付文件",
-        "get_current_time" to "获取当前时间"
+        "get_current_time" to "获取当前时间",
+        "exchange_rate" to "汇率查询（Frankfurter）"
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -128,6 +130,9 @@ object AiSettingsRepository {
     private val _immersiveHideInput = MutableStateFlow(true)
     val immersiveHideInput: StateFlow<Boolean> = _immersiveHideInput.asStateFlow()
 
+    private val _networkToolsVisible = MutableStateFlow(true)
+    val networkToolsVisible: StateFlow<Boolean> = _networkToolsVisible.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (initialized) return
@@ -177,6 +182,7 @@ object AiSettingsRepository {
         _immersiveScrollEnabled.value = prefs.getBoolean(KEY_IMMERSIVE_ENABLED, false)
         _immersiveHideTopBar.value = prefs.getBoolean(KEY_IMMERSIVE_TOP_BAR, true)
         _immersiveHideInput.value = prefs.getBoolean(KEY_IMMERSIVE_INPUT, true)
+        _networkToolsVisible.value = prefs.getBoolean(KEY_NETWORK_TOOLS_VISIBLE, true)
 
         val rawOverrides = prefs.getString(KEY_TOOL_PERM_OVERRIDES, null)
         val decodedOverrides = runCatching {
@@ -517,6 +523,11 @@ object AiSettingsRepository {
     fun setImmersiveHideInput(value: Boolean) {
         _immersiveHideInput.value = value
         prefs.edit().putBoolean(KEY_IMMERSIVE_INPUT, value).apply()
+    }
+
+    fun setNetworkToolsVisible(value: Boolean) {
+        _networkToolsVisible.value = value
+        prefs.edit().putBoolean(KEY_NETWORK_TOOLS_VISIBLE, value).apply()
     }
 
     fun setMaxSteps(value: Int) {

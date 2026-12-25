@@ -115,6 +115,7 @@ import com.yule.morph.agent.core.ChatRow
 import com.yule.morph.agent.core.ChatRowsBuilder
 import com.yule.morph.agent.core.ConversationGroup
 import com.yule.morph.agent.core.MessageRole
+import com.yule.morph.agent.core.NETWORK_TOOL_NAMES
 import com.yule.morph.agent.core.TokenUsage
 import com.yule.morph.agent.core.ToolExecState
 import com.yule.morph.agent.core.isPendingUserAction
@@ -1344,6 +1345,7 @@ private fun ToolPartCard(
         "deliver_files" -> "交付文件标记"
         "rename_delivered_file" -> "重命名交付文件"
         "get_current_time" -> "获取当前时间"
+        "exchange_rate" -> "汇率查询"
         "get_task_status" -> "查询任务状态"
         "cancel_tasks" -> "取消转换任务"
         "convert_base" -> "进制换算"
@@ -1375,6 +1377,17 @@ private fun ToolPartCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (tool.toolName in NETWORK_TOOL_NAMES) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.tertiaryContainer)
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text("需联网", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+                Spacer(Modifier.width(6.dp))
+            }
             Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(
                 statusLabel,

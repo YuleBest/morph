@@ -54,7 +54,8 @@ class AgentLoop(
     private val systemPromptProvider: (List<AgentTool>) -> String = { "" },
     private val fileLineResolver: (String) -> String = { it },
     private val pendingInbox: () -> List<String> = { emptyList() },
-    private val toolPermissionProvider: (String) -> ToolPermissionMode? = { null }
+    private val toolPermissionProvider: (String) -> ToolPermissionMode? = { null },
+    private val hiddenToolsProvider: () -> Set<String> = { emptySet() }
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -65,7 +66,7 @@ class AgentLoop(
         onEvent: suspend (AgentLoopEvent) -> Unit = {}
     ): AgentLoopOutcome {
         val messages = initialMessages.toMutableList()
-        val visibleTools = tools.filter { toolPermissionProvider(it.name) != ToolPermissionMode.DENY }
+        val visibleTools = tools.filter { toolPermissionProvider(it.name) != ToolPermissionMode.DENY && it.name !in hiddenToolsProvider() }
 
         suspend fun persist() {
             onMessagesCheckpoint(messages.toList())
@@ -215,7 +216,23 @@ class AgentLoop(
                         val tool = tools.firstOrNull { it.name == call.name }
                         val parsedArgs = parseArgsObject(call.argumentsJson)
                         val permMode = toolPermissionProvider(call.name)
-                        if (permMode == ToolPermissionMode.DENY) {
+                        if (call.name in hiddenToolsProvider()) {
+                            parts.add(
+                                ChatPart.Tool(
+                                    toolCallId = callId,
+                                    toolName = call.name,
+                                    argumentsJson = call.argumentsJson,
+                                    approvalState = ApprovalState.DENIED,
+                                    state = ToolExecState.FINISHED,
+                                    outputJson = buildJsonObject {
+                                        put("ok", false)
+                                        put("code", "NETWORK_TOOLS_HIDDEN")
+                                        put("message", "该联网工具已被用户在「联网工具展示」设置中隐藏关闭，本次未执行。请勿编造结果。")
+                                    }.toString(),
+                                    summary = "联网工具已隐藏关闭"
+                                )
+                            )
+                        } else if (permMode == ToolPermissionMode.DENY) {
                             parts.add(
                                 ChatPart.Tool(
                                     toolCallId = callId,
