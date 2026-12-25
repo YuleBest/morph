@@ -12,6 +12,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
@@ -277,6 +279,50 @@ private fun LazyListScope.settingsAppearanceItems(
                 checked = state.predictiveBackEnabled,
                 onCheckedChange = actions.onPredictiveBackChange
             )
+        }
+    }
+
+    item(key = "ui_scale_header") { M3SectionHeader("界面缩放") }
+    item(key = "ui_scale_card") {
+        val scaleOptions = listOf(85, 90, 95, 100, 105, 110, 115)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceBright)
+                .padding(18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("界面缩放比例", style = MaterialTheme.typography.titleSmall)
+                    Text("范围 85%–115%，同步缩放界面与文字大小", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    "${state.uiScalePercent}%",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            androidx.compose.material3.Slider(
+                value = state.uiScalePercent.toFloat(),
+                onValueChange = { actions.onUiScaleChange(it.roundToInt()) },
+                valueRange = 85f..115f,
+                steps = 29
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                scaleOptions.forEach { p ->
+                    androidx.compose.material3.FilterChip(
+                        selected = state.uiScalePercent == p,
+                        onClick = { actions.onUiScaleChange(p) },
+                        label = { Text(if (p == 100) "100% 默认" else "$p%") }
+                    )
+                }
+            }
         }
     }
 

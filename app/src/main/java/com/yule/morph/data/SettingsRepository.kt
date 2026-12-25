@@ -24,6 +24,7 @@ object SettingsRepository {
     private const val KEY_DARK_MODE = "dark_mode_override"
     private const val KEY_PURE_BLACK_BG = "pure_black_background"
     private const val KEY_PREDICTIVE_BACK = "predictive_back_enabled"
+    private const val KEY_UI_SCALE_PERCENT = "ui_scale_percent"
     private const val KEY_MONET = "monet_enabled"
     private const val KEY_SEED_COLOR = "material_seed_color"
     private const val KEY_PALETTE = "theme_palette_style"
@@ -54,6 +55,9 @@ object SettingsRepository {
 
     private val _predictiveBackEnabled = MutableStateFlow(true)
     val predictiveBackEnabled: StateFlow<Boolean> = _predictiveBackEnabled.asStateFlow()
+
+    private val _uiScalePercent = MutableStateFlow(100)
+    val uiScalePercent: StateFlow<Int> = _uiScalePercent.asStateFlow()
 
     private val _monetEnabled = MutableStateFlow(true)
     val monetEnabled: StateFlow<Boolean> = _monetEnabled.asStateFlow()
@@ -108,10 +112,11 @@ object SettingsRepository {
         _darkModeOverride.value = prefs.getInt(KEY_DARK_MODE, -1).coerceIn(-1, 1)
         _pureBlackBackground.value = prefs.getBoolean(KEY_PURE_BLACK_BG, false)
         _predictiveBackEnabled.value = prefs.getBoolean(KEY_PREDICTIVE_BACK, true)
+        _uiScalePercent.value = clampUiScalePercent(prefs.getInt(KEY_UI_SCALE_PERCENT, 100))
         _monetEnabled.value = prefs.getBoolean(KEY_MONET, true)
         _seedColor.value = prefs.getInt(KEY_SEED_COLOR, DEFAULT_SEED)
         _paletteStyle.value = enumPref(KEY_PALETTE, PaletteStyle.TonalSpot)
-        _taskConcurrency.value = prefs.getInt(KEY_CONCURRENCY, 2).coerceIn(1, 4)
+        _taskConcurrency.value = clampTaskConcurrency(prefs.getInt(KEY_CONCURRENCY, 2))
         _liveUpdateEnabled.value = prefs.getBoolean(KEY_LIVE_UPDATE, true)
         _batteryPromptShown.value = prefs.getBoolean(KEY_BATTERY_PROMPT, false)
         _favoriteToolTitles.value = parseFavoriteTitles(prefs.getString(KEY_FAVORITE_TOOLS, null))
@@ -159,6 +164,12 @@ object SettingsRepository {
         prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, value).apply()
     }
 
+    fun setUiScalePercent(value: Int) {
+        val normalized = clampUiScalePercent(value)
+        _uiScalePercent.value = normalized
+        prefs.edit().putInt(KEY_UI_SCALE_PERCENT, normalized).apply()
+    }
+
     fun setMonetEnabled(value: Boolean) {
         _monetEnabled.value = value
         prefs.edit().putBoolean(KEY_MONET, value).apply()
@@ -175,7 +186,7 @@ object SettingsRepository {
     }
 
     fun setTaskConcurrency(value: Int) {
-        val normalized = value.coerceIn(1, 4)
+        val normalized = clampTaskConcurrency(value)
         _taskConcurrency.value = normalized
         prefs.edit().putInt(KEY_CONCURRENCY, normalized).apply()
     }
@@ -254,4 +265,12 @@ internal fun toggleFavoriteKey(current: List<String>, title: String, max: Int = 
     } else {
         (listOf(clean) + current).take(max)
     }
+
+    const val MIN_CONCURRENCY = 1
+    const val MAX_CONCURRENCY = 8
+    const val MIN_UI_SCALE = 85
+    const val MAX_UI_SCALE = 115
+
+    fun clampTaskConcurrency(value: Int): Int = value.coerceIn(MIN_CONCURRENCY, MAX_CONCURRENCY)
+    fun clampUiScalePercent(value: Int): Int = value.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
 }

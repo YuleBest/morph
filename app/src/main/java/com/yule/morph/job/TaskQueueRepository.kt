@@ -192,7 +192,7 @@ object TaskQueueRepository {
     }
 
     private fun drainQueue() {
-        val maxConcurrent = SettingsRepository.taskConcurrency.value.coerceIn(1, 4)
+        val maxConcurrent = SettingsRepository.taskConcurrency.value.coerceIn(1, 8)
         while (activeJobs.size < maxConcurrent) {
             val next = _tasks.value
                 .filter { it.status == JobStatus.QUEUED }

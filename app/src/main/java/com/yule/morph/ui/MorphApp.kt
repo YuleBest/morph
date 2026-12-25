@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +72,7 @@ fun MorphApp() {
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
     val fontOption by SettingsRepository.fontOption.collectAsState()
     val customFontPath by SettingsRepository.customFontPath.collectAsState()
+    val uiScalePercent by SettingsRepository.uiScalePercent.collectAsState()
     val monoFontEnabled by SettingsRepository.monoFontEnabled.collectAsState()
     val monoFontCustom by SettingsRepository.monoFontCustom.collectAsState()
     val monoFontCustomPath by SettingsRepository.monoFontPath.collectAsState()
@@ -83,6 +85,7 @@ fun MorphApp() {
         paletteStyle = paletteStyle,
         fontOption = fontOption,
         customFontPath = customFontPath,
+        uiScalePercent = uiScalePercent,
         monoFontEnabled = monoFontEnabled,
         monoFontCustom = monoFontCustom,
         monoFontCustomPath = monoFontCustomPath
@@ -266,11 +269,15 @@ private fun MainTabsScaffold(
         }
     }
 
-    LaunchedEffect(pagerState.currentPage, tabs) {
-        val current = tabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
-        if (current !in visitedTabs) visitedTabs.add(current)
-        if (current.ordinal != selectedTabIndex && !pagerState.isScrollInProgress) {
-            onSelectedTabChange(current.ordinal)
+    LaunchedEffect(pagerState, tabs) {
+        snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }.collect { (page, scrolling) ->
+            if (!scrolling) {
+                val current = tabs.getOrNull(page) ?: return@collect
+                if (current !in visitedTabs) visitedTabs.add(current)
+                if (current.ordinal != selectedTabIndex) {
+                    onSelectedTabChange(current.ordinal)
+                }
+            }
         }
     }
 
@@ -312,7 +319,8 @@ private fun MainTabsScaffold(
                 }
             }
         }
-        val bottomSelected = tabs.firstOrNull { it.ordinal == selectedTabIndex } ?: tabs.first()
+        // Read pagerState.currentPage directly so swipe gestures immediately highlight the active tab icon.
+        val bottomSelected = tabs.getOrNull(pagerState.currentPage) ?: tabs.first()
         MorphBottomBar(
             selectedTab = bottomSelected,
             onSelectTab = { tab -> selectTab(tab) },

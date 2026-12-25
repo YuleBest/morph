@@ -71,6 +71,7 @@ fun MorphTheme(
     paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
     fontOption: FontOption = FontOption.GOOGLE_SANS_FLEX,
     customFontPath: String = "",
+    uiScalePercent: Int = 100,
     monoFontEnabled: Boolean = false,
     monoFontCustom: Boolean = false,
     monoFontCustomPath: String = "",
@@ -109,9 +110,18 @@ fun MorphTheme(
         motionScheme = MotionScheme.expressive(),
         typography = typographyWithFont(MorphM3Typography, uiFontFamily)
     ) {
+        val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+        val scaleFactor = uiScalePercent.coerceIn(85, 115) / 100f
+        val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, uiScalePercent) {
+            androidx.compose.ui.unit.Density(
+                density = baseDensity.density * scaleFactor,
+                fontScale = baseDensity.fontScale * scaleFactor
+            )
+        }
         CompositionLocalProvider(
             LocalMorphDark provides isDark,
-            LocalMonoFontFamily provides monoFontFamily
+            LocalMonoFontFamily provides monoFontFamily,
+            androidx.compose.ui.platform.LocalDensity provides scaledDensity
         ) {
             content()
         }

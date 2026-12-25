@@ -37,6 +37,7 @@ internal data class SettingsUiState(
     val darkModeOverride: Int,
     val pureBlackBackground: Boolean = false,
     val predictiveBackEnabled: Boolean = true,
+    val uiScalePercent: Int = 100,
     val monetEnabled: Boolean,
     val seedColor: Int,
     val paletteStyle: PaletteStyle,
@@ -61,6 +62,7 @@ internal class SettingsActions(
     val onDarkModeChange: (Int) -> Unit,
     val onPureBlackChange: (Boolean) -> Unit = {},
     val onPredictiveBackChange: (Boolean) -> Unit = {},
+    val onUiScaleChange: (Int) -> Unit = {},
     val onMonetChange: (Boolean) -> Unit,
     val onSeedColorChange: (Int) -> Unit,
     val onPickPaletteStyle: () -> Unit,
@@ -119,6 +121,7 @@ fun SettingsScreen(
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
     val pureBlackBackground by SettingsRepository.pureBlackBackground.collectAsState()
     val predictiveBackEnabled by SettingsRepository.predictiveBackEnabled.collectAsState()
+    val uiScalePercent by SettingsRepository.uiScalePercent.collectAsState()
     val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
     val seedColor by SettingsRepository.seedColor.collectAsState()
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
@@ -182,6 +185,7 @@ fun SettingsScreen(
         darkModeOverride = darkModeOverride,
         pureBlackBackground = pureBlackBackground,
         predictiveBackEnabled = predictiveBackEnabled,
+        uiScalePercent = uiScalePercent,
         monetEnabled = monetEnabled,
         seedColor = seedColor,
         paletteStyle = paletteStyle,
@@ -207,6 +211,7 @@ fun SettingsScreen(
             onDarkModeChange = { SettingsRepository.setDarkModeOverride(it) },
             onPureBlackChange = { SettingsRepository.setPureBlackBackground(it) },
             onPredictiveBackChange = { SettingsRepository.setPredictiveBackEnabled(it) },
+            onUiScaleChange = { SettingsRepository.setUiScalePercent(it) },
             onMonetChange = { SettingsRepository.setMonetEnabled(it) },
             onSeedColorChange = { SettingsRepository.setSeedColor(it) },
             onPickPaletteStyle = {
@@ -221,9 +226,9 @@ fun SettingsScreen(
                 pickerRequest = OptionPickerRequest(
                     title = "最大并发任务数",
                     summary = "同时处理的转换任务数量",
-                    options = listOf("1 个（省电稳妥）", "2 个（推荐）", "3 个", "4 个（高性能设备）"),
-                    selectedIndex = (taskConcurrency - 1).coerceIn(0, 3),
-                    onSelect = { idx -> SettingsRepository.setTaskConcurrency(listOf(1, 2, 3, 4)[idx]) }
+                    options = listOf("1 个（省电稳妥）", "2 个（默认推荐）", "3 个", "4 个（均衡）", "5 个", "6 个", "7 个", "8 个（高性能设备）"),
+                    selectedIndex = (taskConcurrency - 1).coerceIn(0, 7),
+                    onSelect = { idx -> SettingsRepository.setTaskConcurrency(idx + 1) }
                 )
             },
             onPickOutputDir = { treeLauncher.launch(null) },

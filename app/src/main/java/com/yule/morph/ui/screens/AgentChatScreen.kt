@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,6 +98,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Check
@@ -175,6 +179,7 @@ fun AgentChatScreen(
     val immersiveEnabled by AiSettingsRepository.immersiveScrollEnabled.collectAsState()
     val immersiveTopBar by AiSettingsRepository.immersiveHideTopBar.collectAsState()
     val immersiveInput by AiSettingsRepository.immersiveHideInput.collectAsState()
+    val showBackToBottomButton by AiSettingsRepository.showBackToBottomButton.collectAsState()
     val processDefaultExpanded by AiSettingsRepository.processDefaultExpanded.collectAsState()
     val reasoningDefaultExpanded by AiSettingsRepository.reasoningDefaultExpanded.collectAsState()
     val configured = hasKey && baseUrlFlow.isNotBlank()
@@ -515,76 +520,130 @@ fun AgentChatScreen(
                 title = {
                     Column {
                         Text("Morph Agent", color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Box {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { modelMenuOpen = true }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier.weight(1f, fill = false)
                             ) {
-                                Text(
-                                    text = if (modelName.isBlank()) "BYOK 未配置模型" else modelName,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "切换模型或供应商",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            DropdownMenu(expanded = modelMenuOpen, onDismissRequest = { modelMenuOpen = false }) {
-                                Text(
-                                    text = "当前供应商：${activeProfile?.name ?: "未配置"} · 选择模型",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                )
-                                val cands = activeProfile?.candidates.orEmpty()
-                                if (cands.isEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (modelName.isBlank()) "去设置选择模型" else modelName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        onClick = {
-                                            modelMenuOpen = false
-                                            if (modelName.isBlank()) onOpenAiSettings() else { AiSettingsRepository.setModel(modelName) }
-                                        }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { modelMenuOpen = true }
+                                ) {
+                                    Text(
+                                        text = if (modelName.isBlank()) "BYOK 未配置模型" else modelName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
-                                } else {
-                                    cands.forEach { c ->
+                                    if (activeProfile == null || (activeProfile.reasoningEfforts.isEmpty() && activeProfile.reasoningEffort.isBlank())) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "切换模型或供应商",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                DropdownMenu(expanded = modelMenuOpen, onDismissRequest = { modelMenuOpen = false }) {
+                                    Text(
+                                        text = "当前供应商：${activeProfile?.name ?: "未配置"} · 选择模型",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                    val cands = activeProfile?.candidates.orEmpty()
+                                    if (cands.isEmpty()) {
                                         DropdownMenuItem(
-                                            text = {
-                                                Column {
-                                                    Text(c.id, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    if (c.label.isNotBlank() && c.label != c.id) {
-                                                        Text(c.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    }
-                                                }
-                                            },
-                                            trailingIcon = { if (modelName == c.id) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                            text = { Text(if (modelName.isBlank()) "去设置选择模型" else modelName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                             onClick = {
-                                                AiSettingsRepository.setModel(c.id)
+                                                modelMenuOpen = false
+                                                if (modelName.isBlank()) onOpenAiSettings() else { AiSettingsRepository.setModel(modelName) }
+                                            }
+                                        )
+                                    } else {
+                                        cands.forEach { c ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Column {
+                                                        Text(c.id, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        if (c.label.isNotBlank() && c.label != c.id) {
+                                                            Text(c.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        }
+                                                    }
+                                                },
+                                                trailingIcon = { if (modelName == c.id) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                                onClick = {
+                                                    AiSettingsRepository.setModel(c.id)
+                                                    modelMenuOpen = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                    Text(
+                                        text = "切换启用的供应商",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                                    )
+                                    activeProfiles.forEach { p ->
+                                        DropdownMenuItem(
+                                            text = { Text(p.name, style = MaterialTheme.typography.bodyMedium) },
+                                            trailingIcon = { if (p.id == activeProfileId) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                            onClick = {
+                                                AiSettingsRepository.setActiveProfile(p.id)
                                                 modelMenuOpen = false
                                             }
                                         )
                                     }
                                 }
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                Text(
-                                    text = "切换启用的供应商",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                                )
-                                activeProfiles.forEach { p ->
-                                    DropdownMenuItem(
-                                        text = { Text(p.name, style = MaterialTheme.typography.bodyMedium) },
-                                        trailingIcon = { if (p.id == activeProfileId) Icon(Icons.Rounded.Check, contentDescription = null) },
-                                        onClick = {
-                                            AiSettingsRepository.setActiveProfile(p.id)
-                                            modelMenuOpen = false
+                            }
+                            if (activeProfile != null && (activeProfile.reasoningEfforts.isNotEmpty() || activeProfile.reasoningEffort.isNotBlank())) {
+                                Box(modifier = Modifier.padding(start = 4.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { effortMenuOpen = true }
+                                    ) {
+                                        Text(
+                                            text = "· " + if (activeProfile.reasoningEffort.isBlank()) "默认" else effortShortLabel(activeProfile.reasoningEffort),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "设置思考程度",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    DropdownMenu(expanded = effortMenuOpen, onDismissRequest = { effortMenuOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("默认（由模型决定）") },
+                                            onClick = {
+                                                AiSettingsRepository.setReasoningEffort("")
+                                                effortMenuOpen = false
+                                            }
+                                        )
+                                        activeProfile.reasoningEfforts.ifEmpty { listOf("none", "low", "medium", "high") }.forEach { e ->
+                                            DropdownMenuItem(
+                                                text = { Text("${effortShortLabel(e)}（$e）") },
+                                                trailingIcon = { if (activeProfile.reasoningEffort == e) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                                onClick = {
+                                                    AiSettingsRepository.setReasoningEffort(e)
+                                                    effortMenuOpen = false
+                                                }
+                                            )
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -732,53 +791,17 @@ fun AgentChatScreen(
                     }
                 }
 
-                if (activeProfile != null && (activeProfile.reasoningEfforts.isNotEmpty() || activeProfile.reasoningEffort.isNotBlank())) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 2.dp)) {
-                        Box {
-                            FilterChip(
-                                selected = activeProfile.reasoningEffort.isNotBlank(),
-                                onClick = { effortMenuOpen = true },
-                                label = {
-                                    Text(
-                                        "思考程度：" + if (activeProfile.reasoningEffort.isBlank()) "默认" else effortShortLabel(activeProfile.reasoningEffort),
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                }
-                            )
-                            DropdownMenu(expanded = effortMenuOpen, onDismissRequest = { effortMenuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("默认（由模型决定）") },
-                                    onClick = {
-                                        AiSettingsRepository.setReasoningEffort("")
-                                        effortMenuOpen = false
-                                    }
-                                )
-                                activeProfile.reasoningEfforts.ifEmpty { listOf("none", "low", "medium", "high") }.forEach { e ->
-                                    DropdownMenuItem(
-                                        text = { Text("$e（${effortShortLabel(e)}）") },
-                                        trailingIcon = { if (activeProfile.reasoningEffort == e) Icon(Icons.Rounded.Check, contentDescription = null) },
-                                        onClick = {
-                                            AiSettingsRepository.setReasoningEffort(e)
-                                            effortMenuOpen = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilledTonalButton(
+                    FilledTonalIconButton(
                         onClick = { attachmentSheetOpen = true },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        shape = RoundedCornerShape(22.dp)
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Text("附件")
+                        Icon(Icons.Rounded.AttachFile, contentDescription = "附件", modifier = Modifier.size(22.dp))
                     }
                     OutlinedTextField(
                         value = composerText,
@@ -791,7 +814,7 @@ fun AgentChatScreen(
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier.weight(1f)
                     )
-                    Button(
+                    FilledIconButton(
                         onClick = {
                             val sentText = composerText
                             val sentFiles = composerFiles
@@ -804,15 +827,18 @@ fun AgentChatScreen(
                                 anchor.requestAnchorOnNextUserMessage(rows)
                             }
                         },
-                        shape = RoundedCornerShape(22.dp)
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.size(48.dp)
                     ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送", modifier = Modifier.size(22.dp))
+                    } {
                         Text("发送")
                     }
                 }
             }
         }
 
-        if (canScrollForward) {
+        if (showBackToBottomButton && canScrollForward) {
             val hasDeliveryRow = rows.any { it is ChatRow.Delivery }
             val visibleBottomBarPx = (bottomBarHeightPx.toFloat() - bottomBarOffsetPx).coerceIn(0f, bottomBarHeightPx.toFloat())
             FloatingActionButton(
@@ -1023,7 +1049,7 @@ private fun effortShortLabel(e: String): String = when (e) {
     "medium" -> "中"
     "high" -> "高"
     "xhigh" -> "超高"
-    "max" -> "最大"
+    "max" -> "最高"
     else -> e
 }
 

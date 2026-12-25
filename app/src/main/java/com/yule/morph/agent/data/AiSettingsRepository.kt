@@ -41,6 +41,7 @@ object AiSettingsRepository {
     private const val KEY_NETWORK_TOOLS_VISIBLE = "network_tools_visible"
     private const val KEY_REASONING_DEFAULT_EXPANDED = "reasoning_default_expanded"
     private const val KEY_AGENT_BOTTOM_TAB = "agent_bottom_tab_enabled"
+    private const val KEY_SHOW_BACK_TO_BOTTOM = "agent_show_back_to_bottom"
 
     val providerPresets: List<ProviderPreset> = listOf(
         ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", listOf("deepseek-chat", "deepseek-reasoner")),
@@ -141,6 +142,9 @@ object AiSettingsRepository {
     private val _agentBottomTabEnabled = MutableStateFlow(true)
     val agentBottomTabEnabled: StateFlow<Boolean> = _agentBottomTabEnabled.asStateFlow()
 
+    private val _showBackToBottomButton = MutableStateFlow(true)
+    val showBackToBottomButton: StateFlow<Boolean> = _showBackToBottomButton.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (initialized) return
@@ -193,6 +197,7 @@ object AiSettingsRepository {
         _networkToolsVisible.value = prefs.getBoolean(KEY_NETWORK_TOOLS_VISIBLE, true)
         _reasoningDefaultExpanded.value = prefs.getBoolean(KEY_REASONING_DEFAULT_EXPANDED, false)
         _agentBottomTabEnabled.value = prefs.getBoolean(KEY_AGENT_BOTTOM_TAB, true)
+        _showBackToBottomButton.value = prefs.getBoolean(KEY_SHOW_BACK_TO_BOTTOM, true)
 
         val rawOverrides = prefs.getString(KEY_TOOL_PERM_OVERRIDES, null)
         val decodedOverrides = runCatching {
@@ -548,6 +553,11 @@ object AiSettingsRepository {
     fun setAgentBottomTabEnabled(value: Boolean) {
         _agentBottomTabEnabled.value = value
         prefs.edit().putBoolean(KEY_AGENT_BOTTOM_TAB, value).apply()
+    }
+
+    fun setShowBackToBottomButton(value: Boolean) {
+        _showBackToBottomButton.value = value
+        prefs.edit().putBoolean(KEY_SHOW_BACK_TO_BOTTOM, value).apply()
     }
 
     fun setMaxSteps(value: Int) {
