@@ -15,7 +15,6 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
@@ -90,15 +89,18 @@ object ArchiveCodec {
     fun packZip(files: List<Pair<String, File>>, outputFile: File, level: Int = 6, checkCancelled: () -> Unit = {}) {
         require(files.isNotEmpty()) { "没有可打包的文件" }
         val names = dedupEntryNames(files.map { it.first })
-        ZipArchiveOutputStream(outputFile).use { out ->
+        // Use JDK ZipOutputStream: robust under R8 and produces standard UTF-8 ZIP entries.
+        java.util.zip.ZipOutputStream(java.io.FileOutputStream(outputFile).buffered(64 * 1024)).use { out ->
             out.setLevel(level.coerceIn(0, 9))
             files.forEachIndexed { index, (_, file) ->
                 checkCancelled()
-                val entry = ZipArchiveEntry(names[index])
-                entry.size = file.length()
-                out.putArchiveEntry(entry)
+                val safeName = names[index].replace('\\', '/').trimStart('/')
+                val entry = java.util.zip.ZipEntry(safeName)
+                val mod = file.lastModified()
+                if (mod > 0L) entry.time = mod
+                out.putNextEntry(entry)
                 file.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
-                out.closeArchiveEntry()
+                out.closeEntry()
             }
             out.finish()
         }

@@ -10,7 +10,8 @@
 -keep,includedescriptorclasses class com.yule.morph.**$$serializer { *; }
 
 
-# Commons Compress (optional codec bridges not bundled)
+# Commons Compress: keep core classes (some codecs init static factories via optional classes)
+-keep class org.apache.commons.compress.** { *; }
 -dontwarn com.github.luben.**
 -dontwarn org.brotli.**
 -dontwarn net.jpountz.**

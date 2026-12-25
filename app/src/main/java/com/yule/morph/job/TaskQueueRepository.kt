@@ -252,7 +252,7 @@ object TaskQueueRepository {
                 withContext(NonCancellable + Dispatchers.IO) { persistNow() }
                 throw CancellationException("任务已取消").apply { initCause(t) }
             }
-            val msg = (t.message ?: t.javaClass.simpleName).ifBlank { "转换失败" }.take(500)
+            val msg = t.describeRootFailure()
             updateTaskIfCurrent(taskId, epoch) {
                 if (it.status != JobStatus.RUNNING) it else it.copy(
                     status = JobStatus.FAILED,

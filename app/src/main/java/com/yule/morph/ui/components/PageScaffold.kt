@@ -35,6 +35,7 @@ fun MaterialPageScaffold(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
     contentWindowInsets: WindowInsets = WindowInsets(0),
     listState: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit
@@ -82,7 +83,8 @@ fun MaterialPageScaffold(
                 scrollBehavior = scrollBehavior
             )
         },
-        bottomBar = bottomBar
+        bottomBar = bottomBar,
+        floatingActionButton = floatingActionButton
     ) { innerPadding ->
         LazyColumn(
             state = listState,

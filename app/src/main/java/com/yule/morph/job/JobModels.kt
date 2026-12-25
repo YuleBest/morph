@@ -249,3 +249,26 @@ fun baseNameWithoutExtension(displayName: String): String {
     val dot = raw.lastIndexOf('.')
     return (if (dot > 0) raw.substring(0, dot) else raw).ifBlank { "file" }
 }
+
+/** Builds a readable failure message from Throwable cause chains (e.g. ExceptionInInitializerError wraps root cause). */
+fun Throwable.describeRootFailure(): String {
+    val chain = mutableListOf<String>()
+    var cur: Throwable? = this
+    var guard = 0
+    while (cur != null && guard < 6) {
+        val simpleName = cur.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "异常"
+        val m = cur.message?.trim().orEmpty()
+        // Skip noisy generic wrapper headers when a deeper cause has a concrete message
+        val noisyWrapper = cur is ExceptionInInitializerError && m.isBlank()
+        if (!noisyWrapper) {
+            chain += if (m.isNotEmpty() && m != simpleName) "$simpleName: $m" else simpleName
+        }
+        cur = cur.cause
+        guard++
+    }
+    val useful = chain.filter { line ->
+        line.contains(": ") || !Regex("""^[a-zA-Z]{1,5}\d+$""").matches(line)
+    }
+    val joined = (useful.ifEmpty { chain }).joinToString(" ← ").ifBlank { "转换失败" }
+    return joined.take(500)
+}

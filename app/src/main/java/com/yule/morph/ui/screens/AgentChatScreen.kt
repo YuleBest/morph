@@ -3,6 +3,14 @@ package com.yule.morph.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,13 +20,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,15 +35,20 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -49,27 +63,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yule.morph.BuildConfig
 import com.yule.morph.agent.core.ChatMessage
 import com.yule.morph.agent.core.ChatPart
+import com.yule.morph.agent.core.ChatRow
+import com.yule.morph.agent.core.ChatRowsBuilder
 import com.yule.morph.agent.core.ConversationGroup
 import com.yule.morph.agent.core.MessageRole
-import com.yule.morph.agent.core.SessionFileEntry
+import com.yule.morph.agent.core.TokenUsage
 import com.yule.morph.agent.core.ToolExecState
-import com.yule.morph.agent.core.groupAgentConversation
 import com.yule.morph.agent.core.isPendingUserAction
 import com.yule.morph.agent.data.AiSettingsRepository
 import com.yule.morph.agent.session.AgentSessionManager
+import com.yule.morph.agent.session.ConversationLogExporter
 import com.yule.morph.agent.tools.AgentPlanValidator
 import com.yule.morph.agent.tools.AndroidAgentToolEnv
 import com.yule.morph.agent.tools.findLatestDelivery
@@ -82,7 +103,12 @@ import com.yule.morph.ui.components.MarkdownText
 import com.yule.morph.ui.components.MaterialPageScaffold
 import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -106,6 +132,7 @@ fun AgentChatScreen(
     val scope = rememberCoroutineScope()
     val manager = remember(context) { AgentSessionManager.init(context) }
     val uiState by manager.activeUiState.collectAsState()
+    val activeSessionId by manager.activeSessionId.collectAsState()
     val sessionSummaries by manager.sessionSummaries.collectAsState()
 
     val hasKey by AiSettingsRepository.hasApiKey.collectAsState()
@@ -116,14 +143,52 @@ fun AgentChatScreen(
     var composerText by rememberSaveable { mutableStateOf("") }
     var composerFiles by rememberSaveable(stateSaver = inputListSaver) { mutableStateOf<List<InputFileInfo>>(emptyList()) }
     var historySheetOpen by remember { mutableStateOf(false) }
+    var overflowOpen by remember { mutableStateOf(false) }
 
     val lazyListState = rememberLazyListState()
     val canScrollForward by remember { derivedStateOf { lazyListState.canScrollForward } }
 
+    val clipboard = LocalClipboardManager.current
     val toast: (String) -> Unit = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
     val storageGate = rememberLegacyStoragePermissionGate(onPermissionDenied = {
         toast("未获得存储权限，暂未提交转换；你也可以在系统设置中授权后再试")
     })
+
+    // Diagnostic log export
+    var pendingSaveContent by remember { mutableStateOf("") }
+    fun writeLogToUri(uri: android.net.Uri, content: String) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val os = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+                    os.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                    true
+                }.getOrDefault(false)
+            }
+            toast(if (ok) "诊断日志已保存，可直接发给我排查" else "保存日志失败，请重试")
+        }
+    }
+    val mdSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri != null) writeLogToUri(uri, pendingSaveContent)
+    }
+    val jsonSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) writeLogToUri(uri, pendingSaveContent)
+    }
+
+    val buildMarkdownLog: () -> String = {
+        val data = uiState.data
+        val mentionedIds = data.messages.flatMap { it.toolParts }.flatMap { it.taskIds }.toSet()
+        val allCurrentTasks = TaskQueueRepository.tasks.value
+        val related = allCurrentTasks.filter { it.id in mentionedIds }
+        ConversationLogExporter.buildMarkdown(
+            session = data,
+            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            model = modelName,
+            baseUrl = baseUrlFlow,
+            sdkInt = android.os.Build.VERSION.SDK_INT,
+            relatedTasks = related
+        )
+    }
 
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) {
@@ -132,8 +197,7 @@ fun AgentChatScreen(
                     uris.map { uri ->
                         runCatching {
                             context.contentResolver.takePersistableUriPermission(
-                                uri,
-                                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                             )
                         }
                         FileActions.fromUri(context, uri)
@@ -144,33 +208,46 @@ fun AgentChatScreen(
         }
     }
 
-    val sessionFiles: List<SessionFileEntry> = remember(uiState.data.files) {
-        uiState.data.files.map { SessionFileEntry(it.fileId, it.input) }
+    val sessionFiles = remember(uiState.data.files) {
+        uiState.data.files.map { com.yule.morph.agent.core.SessionFileEntry(it.fileId, it.input) }
     }
     val fileById = remember(sessionFiles) { sessionFiles.associateBy { it.fileId } }
 
     val nonInternalMessages = remember(uiState.data.messages) { uiState.data.messages.filter { !it.isInternal } }
-    val groups: List<ConversationGroup> = remember(nonInternalMessages, uiState.isRunning) {
-        groupAgentConversation(nonInternalMessages, uiState.isRunning)
-    }
-    val showWelcome = groups.isEmpty() && uiState.draftParts.isEmpty()
-    val headerItemCount = (if (!configured) 1 else 0) + (if (showWelcome) 5 else 0)
     val deliveryState = remember(uiState.data.messages) { findLatestDelivery(uiState.data.messages) }
-    val showShelf = !uiState.isRunning && deliveryState != null
-    val totalLazyItems = headerItemCount + groups.size + (if (showShelf) 1 else 0)
+    val rows: List<ChatRow> = remember(nonInternalMessages, uiState.isRunning, uiState.awaitingUser, uiState.draftParts, deliveryState, configured) {
+        ChatRowsBuilder.build(
+            nonInternalMessages = nonInternalMessages,
+            isRunning = uiState.isRunning,
+            awaitingUser = uiState.awaitingUser,
+            draftParts = uiState.draftParts,
+            delivery = deliveryState,
+            showNotConfigured = !configured
+        )
+    }
 
-    // Auto-scroll on a new user turn: bring user's question to viewport top, then stop auto-scrolling.
-    var handledUserMsgId by remember { mutableStateOf<String?>(null) }
-    val latestUserMsg = nonInternalMessages.lastOrNull { it.role == MessageRole.USER }
-    LaunchedEffect(latestUserMsg?.id, headerItemCount) {
-        val targetUser = latestUserMsg ?: return@LaunchedEffect
-        if (targetUser.id == handledUserMsgId) return@LaunchedEffect
-        handledUserMsgId = targetUser.id
-        val rowIdx = groups.indexOfFirst { it is ConversationGroup.User && it.message.id == targetUser.id }
-        if (rowIdx >= 0) {
-            val targetLazyIndex = headerItemCount + rowIdx
-            runCatching { lazyListState.animateScrollToItem(targetLazyIndex, scrollOffset = 0) }
+    val anchor = remember { AgentScrollAnchorState() }
+    val minHeightState = rememberAnchorBottomMinHeight(lazyListState, rows, anchor)
+    val latestRows by rememberUpdatedState(rows)
+
+    // Re-entering a conversation (or switching sessions): land at the bottom of the latest answer.
+    LaunchedEffect(activeSessionId) {
+        anchor.resetAnchor()
+        withFrameNanos {}
+        withFrameNanos {}
+        val r = latestRows
+        if (r.isNotEmpty() && !anchor.scrollPending) {
+            anchor.selfScrolling = true
+            try {
+                lazyListState.scrollToItem(r.lastIndex, scrollOffset = 500_000)
+            } finally {
+                anchor.selfScrolling = false
+            }
         }
+    }
+
+    val liveDraftText = remember(uiState.draftParts) {
+        uiState.draftParts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
     }
 
     MaterialPageScaffold(
@@ -183,9 +260,67 @@ fun AgentChatScreen(
             TextButton(onClick = {
                 manager.newSession()
                 composerFiles = emptyList()
-                handledUserMsgId = null
             }) { Text("新建") }
             TextButton(onClick = onOpenAiSettings) { Text("设置") }
+            Box {
+                IconButton(onClick = { overflowOpen = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "更多选项")
+                }
+                DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("复制 Markdown 日志到剪贴板") },
+                        onClick = {
+                            overflowOpen = false
+                            clipboard.setText(AnnotatedString(buildMarkdownLog()))
+                            toast("已复制诊断日志，可直接粘贴发给我排查")
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("保存 Markdown 日志 (.md)") },
+                        onClick = {
+                            overflowOpen = false
+                            pendingSaveContent = buildMarkdownLog()
+                            mdSaveLauncher.launch(defaultLogFileName("md"))
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("保存原始 JSON 日志 (.json)") },
+                        onClick = {
+                            overflowOpen = false
+                            pendingSaveContent = ConversationLogExporter.buildJson(uiState.data)
+                            jsonSaveLauncher.launch(defaultLogFileName("json"))
+                        }
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            if (canScrollForward) {
+                val hasDeliveryRow = rows.any { it is ChatRow.Delivery }
+                FloatingActionButton(
+                    onClick = {
+                        scope.launch {
+                            anchor.pinned = false
+                            anchor.selfScrolling = true
+                            try {
+                                lazyListState.animateScrollToItem(rows.lastIndex.coerceAtLeast(0), scrollOffset = 500_000)
+                            } finally {
+                                anchor.selfScrolling = false
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                ) {
+                    Text(
+                        text = if (hasDeliveryRow) "交付文件 ↓" else "回到底部 ↓",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+            }
         },
         bottomBar = {
             Column(
@@ -196,24 +331,6 @@ fun AgentChatScreen(
                     .imePadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                if (canScrollForward) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        FilledTonalButton(
-                            onClick = {
-                                scope.launch {
-                                    if (totalLazyItems > 0) lazyListState.animateScrollToItem(totalLazyItems - 1, 0)
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(18.dp)
-                        ) {
-                            Text(
-                                text = if (showShelf) "查看交付文件 ↓" else "查看最新内容 ↓",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-                }
                 if (uiState.isRunning || !uiState.statusText.isNullOrBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
@@ -293,11 +410,15 @@ fun AgentChatScreen(
                     )
                     Button(
                         onClick = {
-                            val err = manager.sendUserMessage(composerText, composerFiles)
+                            val sentText = composerText
+                            val sentFiles = composerFiles
+                            val err = manager.sendUserMessage(sentText, sentFiles)
                             if (err != null) toast(err)
                             else {
                                 composerText = ""
                                 composerFiles = emptyList()
+                                // Explicit new user turn trigger (never triggered by approvals or re-entry)
+                                anchor.requestAnchorOnNextUserMessage(rows)
                             }
                         },
                         shape = RoundedCornerShape(22.dp)
@@ -308,95 +429,87 @@ fun AgentChatScreen(
             }
         }
     ) {
-        if (!configured) {
-            item(key = "not_configured_banner") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.tertiaryContainer)
-                        .padding(18.dp)
-                ) {
-                    Text("先配置你的 BYOK 模型接口", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "AI 助手通过你自己的 API Key 联网调用大模型来理解需求、编排转换工具；不使用 AI 时 Morph 依然完全离线可用。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                    Spacer(Modifier.width(0.dp))
-                    Button(onClick = onOpenAiSettings, modifier = Modifier.padding(top = 10.dp)) { Text("去配置接口与密钥") }
-                }
-            }
-        }
-
-        if (showWelcome) {
-            item(key = "welcome_card") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(20.dp)
-                ) {
-                    Text("用一句话交代任务，我来编排执行", style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Spacer(Modifier.width(0.dp))
-                    Text(
-                        text = "我会先识别文件真实格式、挑选合适的转换预设与参数，经你确认后放进后台队列执行，完成后把文件交给你。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                        modifier = Modifier.padding(top = 8.dp)
+        itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+            val bottomSpacerMod = if (index == rows.lastIndex) Modifier.agentBottomMinHeight(minHeightState) else Modifier
+            when (row) {
+                ChatRow.NotConfiguredBanner -> NotConfiguredCard(onOpenAiSettings, Modifier.then(bottomSpacerMod))
+                ChatRow.WelcomeCard -> WelcomeHeaderCard(Modifier.then(bottomSpacerMod))
+                is ChatRow.Suggestion -> {
+                    val (title, prompt, tip) = ChatRowsBuilder.suggestionsData[row.index]
+                    SuggestionCard(
+                        title = title, prompt = prompt, tip = tip,
+                        onClick = { composerText = prompt; toast(tip) },
+                        modifier = Modifier.then(bottomSpacerMod)
                     )
                 }
-            }
-
-            val suggestions = listOf(
-                Triple("图片批量转 JPG", "把这批图片统一转成 JPG，质量 85", "先点底部「附件」选图片"),
-                Triple("视频提取 MP3 音频", "把视频里的声音提取出来存成 MP3", "先点底部「附件」选视频"),
-                Triple("PDF 提取指定页", "把这份 PDF 的第 1–3 页单独提取出来", "先点底部「附件」选 PDF"),
-                Triple("单位与进制快算", "72 华氏度是多少摄氏度？顺便把 255 转成十六进制", "无需附件，直接点发送即可")
-            )
-            items(suggestions, key = { "suggestion_" + it.first }) { (title, prompt, tip) ->
-                Card(
-                    onClick = {
-                        composerText = prompt
-                        toast(tip)
-                    },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleSmall)
-                            Text(tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                is ChatRow.UserMsg -> {
+                    Box(
+                        modifier = Modifier
+                            .then(bottomSpacerMod)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        UserTurnBubble(
+                            message = row.message,
+                            fileById = fileById,
+                            onBubbleHeight = { h -> if (anchor.anchorKey == row.key) anchor.anchorItemHeightPx = h }
+                        )
                     }
                 }
-            }
-        }
-
-        items(groups, key = { it.groupKey }) { group ->
-            when (group) {
-                is ConversationGroup.User -> UserTurnBubble(message = group.message, fileById = fileById)
-                is ConversationGroup.AgentTurn -> AgentTurnContent(
-                    group = group,
-                    isRunningNow = group.isActiveTurn,
-                    liveDraftParts = if (group.isActiveTurn) uiState.draftParts else emptyList(),
+                is ChatRow.Process -> ProcessRow(
+                    row = row,
+                    liveDraftParts = if (row.isActiveTurn) uiState.draftParts else emptyList(),
                     sessionFiles = sessionFiles,
                     storageGate = storageGate,
-                    onOpenTasks = onOpenTasks
+                    onOpenTasks = onOpenTasks,
+                    modifier = bottomSpacerMod
                 )
+                is ChatRow.DraftText -> {
+                    Box(
+                        modifier = Modifier
+                            .then(bottomSpacerMod)
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp)
+                    ) {
+                        SmoothTypewriterText(text = liveDraftText, rowKey = row.key)
+                    }
+                }
+                is ChatRow.FinalAnswer -> {
+                    Column(
+                        modifier = Modifier
+                            .then(bottomSpacerMod)
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp)
+                    ) {
+                        // Bubble-less markdown answer directly on page background
+                        MarkdownText(text = row.text, textColor = MaterialTheme.colorScheme.onSurface)
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                            TextButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(row.text))
+                                    toast("已复制回复")
+                                },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                            ) {
+                                Text("复制回复", style = MaterialTheme.typography.labelSmall)
+                            }
+                            row.usage?.let { u ->
+                                if (u.promptTokens > 0 || u.completionTokens > 0) {
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                is ChatRow.Delivery -> Box(modifier = bottomSpacerMod) { DeliveryShelf(state = row.state) }
             }
         }
-
-        if (showShelf && deliveryState != null) {
-            item(key = "delivery_shelf_${deliveryState.sourceMessageId}_${deliveryState.items.size}") {
-                DeliveryShelf(state = deliveryState)
-            }
+        item(key = CHAT_BOTTOM_MARKER_KEY) {
+            Spacer(Modifier.height(4.dp))
         }
     }
 
@@ -404,7 +517,7 @@ fun AgentChatScreen(
         ModalBottomSheet(onDismissRequest = { historySheetOpen = false }) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()) {
                 Text("历史会话", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.width(0.dp))
+                Spacer(Modifier.size(12.dp))
                 sessionSummaries.forEach { s ->
                     Row(
                         modifier = Modifier
@@ -412,6 +525,11 @@ fun AgentChatScreen(
                             .padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(if (s.id == uiState.data.id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceBright)
+                            .clickable {
+                                manager.switchSession(s.id)
+                                composerFiles = emptyList()
+                                historySheetOpen = false
+                            }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -419,12 +537,6 @@ fun AgentChatScreen(
                             Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${s.messageCount} 条消息", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(onClick = {
-                            manager.switchSession(s.id)
-                            composerFiles = emptyList()
-                            handledUserMsgId = null
-                            historySheetOpen = false
-                        }) { Text("打开") }
                     }
                 }
             }
@@ -432,13 +544,107 @@ fun AgentChatScreen(
     }
 }
 
+private fun defaultLogFileName(ext: String): String {
+    val ts = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+    return "morph-agent-log-$ts.$ext"
+}
+
 @Composable
-private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, SessionFileEntry>) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+private fun NotConfiguredCard(onOpenAiSettings: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .padding(18.dp)
+    ) {
+        Text("先配置你的 BYOK 模型接口", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        Text(
+            text = "AI 助手通过你自己的 API Key 联网调用大模型来理解需求、编排转换工具；不使用 AI 时 Morph 依然完全离线可用。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Button(onClick = onOpenAiSettings, modifier = Modifier.padding(top = 10.dp)) { Text("去配置接口与密钥") }
+    }
+}
+
+@Composable
+private fun WelcomeHeaderCard(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .padding(20.dp)
+    ) {
+        Text("用一句话交代任务，我来编排执行", style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(
+            text = "我是 Morph Agent。我会先识别文件真实格式、挑选合适的转换预设与参数，经你确认后放进后台队列执行，完成后把文件交给你。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun SuggestionCard(title: String, prompt: String, tip: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SmoothTypewriterText(text: String, rowKey: String) {
+    var shown by remember(rowKey) { mutableStateOf("") }
+    val targetState = rememberUpdatedState(text)
+    LaunchedEffect(rowKey) {
+        while (isActive) {
+            val full = targetState.value
+            if (full.isEmpty()) {
+                if (shown.isNotEmpty()) shown = ""
+                delay(45)
+            } else if (!full.startsWith(shown) || shown.length < full.length) {
+                val startLen = if (full.startsWith(shown)) shown.length else 0
+                val remaining = full.length - startLen
+                val step = (remaining / 6).coerceAtLeast(1)
+                var end = (startLen + step).coerceAtMost(full.length)
+                if (end < full.length && full[end - 1].isHighSurrogate()) end = (end - 1).coerceAtLeast(startLen)
+                shown = full.substring(0, end)
+                delay(22)
+            } else {
+                delay(40)
+            }
+        }
+    }
+    Text(shown, style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, com.yule.morph.agent.core.SessionFileEntry>, onBubbleHeight: (Int) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.88f)
+                    .onSizeChanged { onBubbleHeight(it.height) }
                     .clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -448,7 +654,7 @@ private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, SessionFi
         }
         if (message.attachedFileIds.isNotEmpty()) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -466,60 +672,62 @@ private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, SessionFi
 }
 
 @Composable
-private fun AgentTurnContent(
-    group: ConversationGroup.AgentTurn,
-    isRunningNow: Boolean,
+private fun ProcessRow(
+    row: ChatRow.Process,
     liveDraftParts: List<ChatPart>,
-    sessionFiles: List<SessionFileEntry>,
+    sessionFiles: List<com.yule.morph.agent.core.SessionFileEntry>,
     storageGate: (() -> Unit) -> Unit,
-    onOpenTasks: () -> Unit
+    onOpenTasks: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val manager = AgentSessionManager.get()
-    val clipboard = LocalClipboardManager.current
-
+    val group = row.group
+    val isRunningNow = row.isActiveTurn
     val allTools = remember(group.messages) { group.messages.flatMap { it.toolParts } }
-    val reasoningTexts = remember(group.messages) {
-        group.messages.map { it.reasoningContent }.filter { it.isNotBlank() }
-    }
+    val reasoningTexts = remember(group.messages) { group.messages.map { it.reasoningContent }.filter { it.isNotBlank() } }
     val liveDraftReasoning = liveDraftParts.filterIsInstance<ChatPart.Reasoning>().joinToString("\n") { it.text }.trim()
-    val liveDraftText = liveDraftParts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
 
-    val finalMsgIdx = remember(group.messages, isRunningNow) {
+    val finalText = remember(group.messages, isRunningNow) {
         val cleanIdx = group.messages.indexOfLast { it.toolParts.isEmpty() && it.textContent.isNotBlank() }
-        if (cleanIdx >= 0) cleanIdx
-        else if (!isRunningNow) group.messages.indexOfLast { it.textContent.isNotBlank() }
-        else -1
+        val idx = when {
+            cleanIdx >= 0 -> cleanIdx
+            !isRunningNow -> group.messages.indexOfLast { it.textContent.isNotBlank() }
+            else -> -1
+        }
+        idx
     }
-    val finalText = if (finalMsgIdx >= 0) group.messages[finalMsgIdx].textContent else ""
-    val intermediateTexts = remember(group.messages, finalMsgIdx) {
+    val intermediateTexts = remember(group.messages, finalText) {
         group.messages.mapIndexedNotNull { idx, m ->
-            if (idx == finalMsgIdx) null
+            if (idx == finalText) null
             else m.parts.filterIsInstance<ChatPart.Text>().map { it.text }.filter { it.isNotBlank() }.joinToString("\n").ifBlank { null }
         }
     }
 
     val hasPending = allTools.any { it.isPendingUserAction() }
-    val hasProcess = reasoningTexts.isNotEmpty() || allTools.isNotEmpty() || intermediateTexts.isNotEmpty() ||
-        (isRunningNow && (liveDraftReasoning.isNotBlank() || liveDraftText.isBlank()))
+    // Stay expanded throughout the whole active phase (running OR waiting for user approval/answer)
+    // so clicking approve/reject never collapses the card under the finger mid-interaction.
+    val isActivePhase = isRunningNow || hasPending
 
     var userToggled by remember(group.id) { mutableStateOf(false) }
-    var expanded by remember(group.id) { mutableStateOf(isRunningNow) }
-    LaunchedEffect(isRunningNow) {
-        if (!userToggled) expanded = isRunningNow
+    var expanded by remember(group.id) { mutableStateOf(isActivePhase) }
+    LaunchedEffect(isActivePhase) {
+        if (!userToggled) expanded = isActivePhase
     }
-    val effectivelyExpanded = expanded || hasPending || isRunningNow
+    val effectivelyExpanded = expanded || hasPending
 
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (hasProcess) {
-            if (effectivelyExpanded) {
+    Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        AnimatedContent(
+            targetState = effectivelyExpanded,
+            transitionSpec = {
+                (fadeIn(tween(200)) + expandVertically(tween(260, easing = FastOutSlowInEasing))) togetherWith
+                    (fadeOut(tween(140)) + shrinkVertically(tween(220, easing = FastOutSlowInEasing)))
+            },
+            label = "processCardExpand"
+        ) { isExpanded ->
+            if (isExpanded) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.surfaceBright)
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -535,16 +743,12 @@ private fun AgentTurnContent(
                     ) {
                         Text("思考与工具过程", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Text(
-                            text = if (isRunningNow) "进行中" else "${allTools.size} 次工具调用",
+                            text = if (isActivePhase) "进行中" else "${allTools.size} 次工具调用",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (!hasPending) {
-                            Text(
-                                text = "  收起",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Text("  收起", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                     }
 
@@ -577,21 +781,14 @@ private fun AgentTurnContent(
                             sessionFiles = sessionFiles,
                             onOpenTasks = onOpenTasks,
                             onApprove = { approved, reason ->
-                                if (approved) storageGate { manager.approveToolForGroup(group.messages, part.toolCallId, reason) }
-                                else findMessageIdForTool(group.messages, part.toolCallId)?.let { mid ->
-                                    manager.approveTool(mid, part.toolCallId, false, reason)
-                                }
+                                if (approved) storageGate { managerApproveFromGroup(group.messages, part.toolCallId, true, reason) }
+                                else managerApproveFromGroup(group.messages, part.toolCallId, false, reason)
                             },
-                            onAnswer = { answer ->
-                                findMessageIdForTool(group.messages, part.toolCallId)?.let { mid ->
-                                    manager.answerTool(mid, part.toolCallId, answer)
-                                }
-                            }
+                            onAnswer = { answer -> managerAnswerFromGroup(group.messages, part.toolCallId, answer) }
                         )
                     }
                 }
             } else {
-                // Compact folded pill after delivery
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -625,74 +822,23 @@ private fun AgentTurnContent(
                 }
             }
         }
-
-        // Live streaming answer text while still producing
-        if (isRunningNow && liveDraftText.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceBright)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                Text(liveDraftText, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-
-        if (finalText.isNotBlank()) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceBright)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    MarkdownText(text = finalText, textColor = MaterialTheme.colorScheme.onSurface)
-                }
-                val usage = group.messages.lastOrNull { it.usage != null && !it.isInternal }?.usage
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-                    TextButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(finalText))
-                            Toast.makeText(context, "已复制回复", Toast.LENGTH_SHORT).show()
-                        },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                    ) {
-                        Text("复制回复", style = MaterialTheme.typography.labelSmall)
-                    }
-                    usage?.let { u ->
-                        if (u.promptTokens > 0 || u.completionTokens > 0) {
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
-private fun findMessageIdForTool(messages: List<ChatMessage>, toolCallId: String): String? =
-    messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id
+private fun managerApproveFromGroup(messages: List<ChatMessage>, toolCallId: String, approved: Boolean, reason: String) {
+    val mid = messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id ?: return
+    AgentSessionManager.get().approveTool(mid, toolCallId, approved, reason)
+}
 
-private fun AgentSessionManager.approveToolForGroup(
-    messages: List<ChatMessage>,
-    toolCallId: String,
-    reason: String
-) {
-    val mid = findMessageIdForTool(messages, toolCallId) ?: return
-    approveTool(mid, toolCallId, true, reason)
+private fun managerAnswerFromGroup(messages: List<ChatMessage>, toolCallId: String, answer: String) {
+    val mid = messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id ?: return
+    AgentSessionManager.get().answerTool(mid, toolCallId, answer)
 }
 
 @Composable
 private fun ToolPartCard(
     tool: ChatPart.Tool,
-    sessionFiles: List<SessionFileEntry>,
+    sessionFiles: List<com.yule.morph.agent.core.SessionFileEntry>,
     onOpenTasks: () -> Unit,
     onApprove: (Boolean, String) -> Unit,
     onAnswer: (String) -> Unit
@@ -774,7 +920,6 @@ private fun ToolPartCard(
             }
         }
 
-        // Show live task progress only on enqueue tool to avoid duplicate progress lists with await_tasks
         if (tool.taskIds.isNotEmpty() && tool.toolName == "submit_conversion_jobs") {
             AgentTaskProgressList(taskIds = tool.taskIds, onOpenTasks = onOpenTasks)
         }
@@ -784,7 +929,7 @@ private fun ToolPartCard(
 @Composable
 private fun ConversionApprovalContent(
     argumentsJson: String,
-    sessionFiles: List<SessionFileEntry>,
+    sessionFiles: List<com.yule.morph.agent.core.SessionFileEntry>,
     onApprove: () -> Unit,
     onDenyReason: (String) -> Unit
 ) {
@@ -806,19 +951,14 @@ private fun ConversionApprovalContent(
     if (validating) {
         Text("正在本地预检方案…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
-        if (!summaryText.isNullOrBlank()) {
-            Text(summaryText.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-        }
+        if (!summaryText.isNullOrBlank()) Text(summaryText.orEmpty(), style = MaterialTheme.typography.bodyMedium)
         if (errors.isNotEmpty()) {
             Text("预检发现问题：\n" + errors.take(5).joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(
-            enabled = !validating && errors.isEmpty(),
-            onClick = { onApprove() }
-        ) { Text("确认并执行") }
+        Button(enabled = !validating && errors.isEmpty(), onClick = { onApprove() }) { Text("确认并执行") }
         FilledTonalButton(onClick = { onDenyReason("用户取消了这个方案") }) { Text("取消方案") }
     }
     if (errors.isNotEmpty()) {
@@ -858,9 +998,7 @@ private fun AskUserContent(argumentsJson: String, onSubmit: (String) -> Unit) {
                         val checked = opt in cur
                         FilterChip(
                             selected = checked,
-                            onClick = {
-                                selectedMulti = selectedMulti + (q.id to if (checked) cur - opt else cur + opt)
-                            },
+                            onClick = { selectedMulti = selectedMulti + (q.id to if (checked) cur - opt else cur + opt) },
                             label = { Text(opt) }
                         )
                     }
@@ -892,7 +1030,7 @@ private fun AskUserContent(argumentsJson: String, onSubmit: (String) -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.width(2.dp))
+        Spacer(Modifier.size(4.dp))
     }
 
     val combinedAnswers: Map<String, String> = qs.associate { q ->
@@ -921,9 +1059,7 @@ private fun AskUserContent(argumentsJson: String, onSubmit: (String) -> Unit) {
 private fun AgentTaskProgressList(taskIds: List<String>, onOpenTasks: () -> Unit) {
     val context = LocalContext.current
     val allTasks by TaskQueueRepository.tasks.collectAsState()
-    val tasks = remember(allTasks, taskIds) {
-        taskIds.mapNotNull { id -> allTasks.firstOrNull { it.id == id } }
-    }
+    val tasks = remember(allTasks, taskIds) { taskIds.mapNotNull { id -> allTasks.firstOrNull { it.id == id } } }
 
     Column(
         modifier = Modifier
@@ -960,22 +1096,16 @@ private fun AgentTaskProgressList(taskIds: List<String>, onOpenTasks: () -> Unit
                 if (task.status == JobStatus.SUCCEEDED && task.outputUri != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = {
-                            if (!FileActions.openOutput(context, task)) {
-                                Toast.makeText(context, "未找到能打开该文件的 App", Toast.LENGTH_SHORT).show()
-                            }
+                            if (!FileActions.openOutput(context, task)) Toast.makeText(context, "未找到能打开该文件的 App", Toast.LENGTH_SHORT).show()
                         }) { Text("打开") }
                         FilledTonalButton(onClick = {
-                            if (!FileActions.shareOutput(context, task)) {
-                                Toast.makeText(context, "分享失败", Toast.LENGTH_SHORT).show()
-                            }
+                            if (!FileActions.shareOutput(context, task)) Toast.makeText(context, "分享失败", Toast.LENGTH_SHORT).show()
                         }) { Text("分享") }
                     }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
         }
-        TextButton(onClick = onOpenTasks) {
-            Text("去「任务」页查看全部")
-        }
+        TextButton(onClick = onOpenTasks) { Text("去「任务」页查看全部") }
     }
 }
