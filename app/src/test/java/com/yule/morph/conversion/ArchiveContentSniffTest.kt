@@ -19,7 +19,7 @@ class ArchiveContentSniffTest {
         return listOf("sub/图一.txt" to a, "图二.txt" to b)
     }
 
-    private fun assertTwoFilesExtracted(out: List<ArchiveCodec.ExtractedItem>, label: String) {
+    private fun assertTwoFilesExtracted(out: List<ExtractedItem>, label: String) {
         assertEquals("$label: 应解出 2 个原始文件，而不是外层单流", 2, out.size)
         val names = out.map { it.originalRelativeName }
         assertTrue("$label: 文件名错误 $names", names.any { it.endsWith("图一.txt") } && names.any { it.endsWith("图二.txt") })
@@ -42,7 +42,7 @@ class ArchiveContentSniffTest {
                     // pack bz2 via GZIP? No, create tar then BZip2 via ArchiveCodec or check helper
                     val tarFile = File(packDir, "tmp.tar")
                     ArchiveCodec.packTar(entries, tarFile, gzip = false)
-                    val bzOut = org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream(archive)
+                    val bzOut = org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream(java.io.FileOutputStream(archive))
                     tarFile.inputStream().use { it.copyTo(bzOut) }
                     bzOut.close()
                 }
@@ -61,7 +61,7 @@ class ArchiveContentSniffTest {
     fun singleNonTarGzipUsesOriginalSourceDisplayName() {
         val plain = File(tmp.root, "notes.txt").apply { writeText("Hello plain gzip", Charsets.UTF_8) }
         val gz = File(tmp.root, "notes.txt.gz")
-        val gout = org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(gz)
+        val gout = org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(java.io.FileOutputStream(gz))
         plain.inputStream().use { it.copyTo(gout) }
         gout.close()
 
