@@ -195,7 +195,8 @@ object BatchTwoExecutors {
             ArchiveCodec.extract(
                 staged, File(workDir, "extracted"),
                 task.archiveParams?.password?.ifBlank { null },
-                checkCancelled = { job.ensureActive() }
+                checkCancelled = { job.ensureActive() },
+                sourceDisplayName = info.displayName
             )
         } catch (t: Throwable) {
             job.ensureActive()
@@ -233,7 +234,7 @@ object BatchTwoExecutors {
             if (first == null) first = saved
         }
         val f = first ?: throw IOException("没有可保存的解压文件")
-        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}/（共 ${items.size} 个文件）", allOutputs = allSaved)
+        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}/（共 ${items.size} 个文件）", sizeBytes = allSaved.sumOf { it.sizeBytes.coerceAtLeast(0L) }, allOutputs = allSaved)
     }
 
     suspend fun runPalette(

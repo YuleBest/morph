@@ -193,7 +193,7 @@ object ArchiveCodec {
         return (a.length - i) - (b.length - j)
     }
 
-    fun extract(archiveFile: File, destDir: File, password: String? = null, checkCancelled: () -> Unit = {}): List<ExtractedItem> {
+    fun extract(archiveFile: File, destDir: File, password: String? = null, checkCancelled: () -> Unit = {}, sourceDisplayName: String = archiveFile.name): List<ExtractedItem> {
         destDir.mkdirs()
         val head = ByteArray(16)
         val n = FileInputStream(archiveFile).use { it.read(head) }
@@ -215,37 +215,45 @@ object ArchiveCodec {
                 headArr[2] == 0x72.toByte() && headArr[3] == '!'.code.toByte() -> {
                 extractRar(archiveFile, password, destDir, budget, results, checkCancelled)
             }
-            nameLower.endsWith(".tar.gz") || ext == "tgz" -> {
-                extractTar(archiveFile, isGzip = true, destDir = destDir, budget = budget, results = results, checkCancelled = checkCancelled)
-            }
             nameLower.endsWith(".tar") || headArr.hasUstarAt257() -> {
                 extractTar(archiveFile, isGzip = false, destDir = destDir, budget = budget, results = results, checkCancelled = checkCancelled)
             }
-            headArr.size >= 2 && (headArr[0].toInt() and 0xFF) == 0x1F && (headArr[1].toInt() and 0xFF) == 0x8B -> {
-                // Single gzip stream
-                val innerName = archiveFile.name.removeSuffix(".gz").removeSuffix(".GZ").ifBlank { "decompressed.bin" }
-                val target = nextAvailableFile(destDir, sanitizeRelativePath(innerName).replace('/', '_'))
-                val input = GzipCompressorInputStream(BufferedInputStream(FileInputStream(archiveFile), 64 * 1024))
-                input.use { ins ->
-                    FileOutputStream(target).use { fos ->
-                        copyBounded(ins, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
+            (headArr.size >= 2 && (headArr[0].toInt() and 0xFF) == 0x1F && (headArr[1].toInt() and 0xFF) == 0x8B) ||
+                nameLower.endsWith(".tgz") || nameLower.endsWith(".tar.gz") -> {
+                // Content-sniff inner TAR vs single GZIP stream (independent of staged file name like input_0.gz)
+                val raw = BufferedInputStream(FileInputStream(archiveFile), 64 * 1024)
+                val gzIn = GzipCompressorInputStream(raw)
+                try {
+                    val (stream, isTarInside) = peekTarStream(gzIn)
+                    if (isTarInside) {
+                        extractTarInput(TarArchiveInputStream(stream), destDir, budget, results, checkCancelled)
+                    } else {
+                        val innerName = singleCompressedInnerName(sourceDisplayName, listOf(".tgz", ".gz"))
+                        val target = nextAvailableFile(destDir, sanitizeRelativePath(innerName).replace('/', '_'))
+                        FileOutputStream(target).use { fos ->
+                            copyBounded(stream, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
+                        }
+                        results.add(ExtractedItem(target, innerName))
                     }
+                } finally {
+                    runCatching { gzIn.close() }
+                    runCatching { raw.close() }
                 }
-                results.add(ExtractedItem(target, innerName))
             }
             ext == "tar" -> extractTar(archiveFile, isGzip = false, destDir = destDir, budget = budget, results = results, checkCancelled = checkCancelled)
-            asciiHeadBzh(headArr) || nameLower.endsWith(".bz2") || nameLower.endsWith(".tbz2") -> {
-                val innerName = nameLower.removeSuffix(".bz2").removeSuffix(".tbz2")
+            asciiHeadBzh(headArr) || nameLower.endsWith(".bz2") || nameLower.endsWith(".tbz2") || nameLower.endsWith(".tar.bz2") -> {
                 val raw = BufferedInputStream(FileInputStream(archiveFile), 64 * 1024)
                 val bzIn = BZip2CompressorInputStream(raw)
                 try {
-                    if (nameLower.endsWith(".tar.bz2") || nameLower.endsWith(".tbz2")) {
-                        extractTarInput(TarArchiveInputStream(bzIn), destDir, budget, results, checkCancelled)
+                    val (stream, isTarInside) = peekTarStream(bzIn)
+                    if (isTarInside) {
+                        extractTarInput(TarArchiveInputStream(stream), destDir, budget, results, checkCancelled)
                     } else {
+                        val innerName = singleCompressedInnerName(sourceDisplayName, listOf(".tbz2", ".bz2"))
                         val safeInner = innerName.substringAfterLast('/').ifBlank { "decompressed.bin" }
                         val target = nextAvailableFile(destDir, sanitizeRelativePath(safeInner).replace('/', '_'))
                         FileOutputStream(target).use { fos ->
-                            copyBounded(bzIn, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
+                            copyBounded(stream, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
                         }
                         results.add(ExtractedItem(target, sanitizeRelativePath(safeInner)))
                     }
@@ -254,20 +262,20 @@ object ArchiveCodec {
                     runCatching { raw.close() }
                 }
             }
-            startsWithXz(headArr) || nameLower.endsWith(".xz") || nameLower.endsWith(".txz") -> {
+            startsWithXz(headArr) || nameLower.endsWith(".xz") || nameLower.endsWith(".txz") || nameLower.endsWith(".tar.xz") -> {
                 val raw = BufferedInputStream(FileInputStream(archiveFile), 64 * 1024)
                 val xzIn = XZInputStream(raw)
-                val isTarInside = nameLower.endsWith(".tar.xz") || nameLower.endsWith(".txz")
                 try {
+                    val (stream, isTarInside) = peekTarStream(xzIn)
                     if (isTarInside) {
-                        extractTarInput(TarArchiveInputStream(xzIn), destDir, budget, results, checkCancelled)
+                        extractTarInput(TarArchiveInputStream(stream), destDir, budget, results, checkCancelled)
                     } else {
-                        val innerName = nameLower.removeSuffix(".xz").removeSuffix(".txz").substringAfterLast('/').ifBlank { "decompressed.bin" }
+                        val innerName = singleCompressedInnerName(sourceDisplayName, listOf(".txz", ".xz"))
                         val target = nextAvailableFile(destDir, sanitizeRelativePath(innerName).replace('/', '_'))
                         FileOutputStream(target).use { fos ->
-                            copyBounded(xzIn, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
+                            copyBounded(stream, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
                         }
-                        results.add(ExtractedItem(target, sanitizeRelativePath(innerName)))
+                        results.add(ExtractedItem(target, innerName))
                     }
                 } finally {
                     runCatching { xzIn.close() }
@@ -395,6 +403,43 @@ object ArchiveCodec {
     }
 
     private fun ascii(h: ByteArray, off: Int, s: String): Boolean = off + s.length <= h.size && s.indices.all { h[off + it] == s[it].code.toByte() }
+    private fun peekTarStream(stream: java.io.InputStream): Pair<java.io.InputStream, Boolean> {
+        val buffered = if (stream is BufferedInputStream) stream else BufferedInputStream(stream, 64 * 1024)
+        buffered.mark(4096)
+        val head = ByteArray(512)
+        var total = 0
+        while (total < head.size) {
+            val r = buffered.read(head, total, head.size - total)
+            if (r < 0) break
+            total += r
+        }
+        buffered.reset()
+        return buffered to looksLikeTarHeader(head, total)
+    }
+
+    private fun looksLikeTarHeader(block: ByteArray, len: Int): Boolean {
+        if (len < 512 || block.size < 512) return false
+        if (String(block, 257, 5, Charsets.US_ASCII) == "ustar") return true
+        val checksumField = String(block, 148, 8, Charsets.US_ASCII).trim { it == '\u0000' || it == ' ' }
+        val stored = checksumField.toLongOrNull(8) ?: return false
+        if (stored <= 0L) return false
+        var sum = 0L
+        for (i in 0 until 512) {
+            sum += if (i in 148..155) 32L else (block[i].toInt() and 0xFF).toLong()
+        }
+        return stored == sum
+    }
+
+    private fun singleCompressedInnerName(sourceDisplayName: String, suffixes: List<String>): String {
+        val base = sourceDisplayName.substringAfterLast('/').ifBlank { sourceDisplayName }
+        for (s in suffixes) {
+            if (base.endsWith(s, ignoreCase = true)) {
+                return base.dropLast(s.length).ifBlank { "decompressed" }
+            }
+        }
+        return if (base.contains('.')) base else "$base.bin"
+    }
+
     private fun asciiHeadBzh(h: ByteArray): Boolean = ascii(h, 0, "BZh") && h.size > 3 && (h[3].toInt() and 0xFF) in 0x31..0x39
     private fun startsWithXz(h: ByteArray): Boolean = h.size >= 6 && (h[0].toInt() and 0xFF) == 0xFD && h[1] == '7'.code.toByte() &&
         h[2] == 'z'.code.toByte() && h[3] == 'X'.code.toByte() && h[4] == 'Z'.code.toByte() && h[5] == 0.toByte()

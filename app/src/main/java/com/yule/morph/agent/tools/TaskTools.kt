@@ -87,8 +87,11 @@ object TaskToolSupport {
         return o.entries.joinToString("，") { (k, v) -> "$k=${(v as? JsonPrimitive)?.contentOrNull ?: v.toString()}" }
     }
 
+    fun effectiveOutputSize(task: ConversionTask): Long? =
+        if (task.outputFiles.isNotEmpty()) task.outputFiles.sumOf { it.sizeBytes.coerceAtLeast(0L) } else task.outputSizeBytes
+
     fun sizeChangeText(task: ConversionTask): String? {
-        val outSize = task.outputSizeBytes ?: return null
+        val outSize = effectiveOutputSize(task) ?: return null
         if (task.mode == com.yule.morph.job.ConversionMode.ARCHIVE_EXTRACT || outSize <= 0) return null
         val inSizes = task.inputs.map { it.sizeBytes }.filter { it > 0 }
         if (inSizes.isEmpty() || task.mode in setOf(ConversionMode.ARCHIVE_PACK, ConversionMode.PDF_SPLIT)) return null
@@ -119,7 +122,7 @@ object TaskToolSupport {
         sizeChangeText(task)?.let { put("sizeChange", it) }
         extraMediaSummary?.takeIf { it.isNotBlank() }?.let { put("outputMediaInfo", it) }
         task.outputDisplayPath?.let { put("outputDisplayPath", it) }
-        task.outputSizeBytes?.let { put("outputSizeBytes", it) }
+        effectiveOutputSize(task)?.let { put("outputSizeBytes", it) }
         task.errorMessage?.let { put("errorMessage", it) }
         if (task.status == JobStatus.SUCCEEDED) {
             val outs = com.yule.morph.agent.core.ChainedInputResolver.resolve(

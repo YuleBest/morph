@@ -14,7 +14,7 @@ object OutputFileHelper {
         task.audioParams?.let { if (task.mode == ConversionMode.AUDIO) return it.format.extension }
         task.imageParams?.let { if (task.mode == ConversionMode.IMAGE) return it.format.extension }
         val token = task.targetToken?.lowercase()?.removePrefix(".")
-        if (!token.isNullOrBlank() && token.matches(Regex("""^[a-z0-9]{1,8}$"""))) return token
+        if (!token.isNullOrBlank() && token.matches(Regex("""^[a-z0-9]+(\.[a-z0-9]+)?$"""))) return token
         return "bin"
     }
 

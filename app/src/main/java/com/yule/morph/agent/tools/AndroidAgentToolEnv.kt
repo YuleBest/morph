@@ -102,8 +102,27 @@ class AndroidAgentToolEnv(
         return detectInputFormat(entry.input, fileId)
     }
 
-    override suspend fun resolveInputRefs(refs: List<String>): List<com.yule.morph.agent.core.ResolvedInputRef> =
-        com.yule.morph.agent.core.ChainedInputResolver.resolve(refs, sessionFiles(), TaskQueueRepository.tasks.value)
+    override suspend fun resolveInputRefs(refs: List<String>): List<com.yule.morph.agent.core.ResolvedInputRef> {
+        val base = com.yule.morph.agent.core.ChainedInputResolver.resolve(refs, sessionFiles(), TaskQueueRepository.tasks.value)
+        return withContext(Dispatchers.IO) {
+            base.map { r ->
+                if (r.inputs.isEmpty()) r else r.copy(inputs = r.inputs.map { info ->
+                    val realName = queryRealDisplayName(info.uri)
+                    if (!realName.isNullOrBlank()) info.copy(displayName = realName) else info
+                })
+            }
+        }
+    }
+
+    private fun queryRealDisplayName(uriStr: String): String? {
+        val uri = Uri.parse(uriStr)
+        if (uri.scheme != "content") return null
+        return runCatching {
+            appContext.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+            }
+        }.getOrNull()
+    }
 
     override suspend fun detectInputFormat(input: com.yule.morph.job.InputFileInfo, refKey: String): SourceFormat? =
         withContext(Dispatchers.IO) {

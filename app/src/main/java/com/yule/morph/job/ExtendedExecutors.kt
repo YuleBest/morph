@@ -193,7 +193,7 @@ object ExtendedExecutors {
             if (first == null) first = saved
         }
         val f = first ?: throw IOException("未保存任何页面图片")
-        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}（共 ${files.size} 张，首张 ${f.displayPath.substringAfterLast('/')}）", allOutputs = allSaved)
+        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}（共 ${files.size} 张，首张 ${f.displayPath.substringAfterLast('/')}）", sizeBytes = allSaved.sumOf { it.sizeBytes.coerceAtLeast(0L) }, allOutputs = allSaved)
     }
 
     suspend fun runSubtitle(
