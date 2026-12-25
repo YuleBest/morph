@@ -103,11 +103,18 @@ private val UNIT_TABS = listOf(
 private val UNIT_HUB_GROUPS = listOf(
     "物理量换算" to listOf("length", "area", "volume", "weight", "temperature", "speed", "pressure", "power"),
     "进制、时间与坐标" to listOf("base", "ts", "coord"),
-    "在线服务（需联网）" to listOf("fx", "geocode")
+    "在线服务（需联网）" to listOf("fx", "geocode"),
+    "编号与色彩" to listOf("avbv", "color")
 )
 
 private val COORD_HUB_ENTRY = UnitHubEntry(
     "coord", "经纬度坐标系", "°", "WGS84 / CGCS2000 / GCJ-02（火星）/ BD-09（百度）互转，纯本地离线"
+)
+private val AVBV_HUB_ENTRY = UnitHubEntry(
+    "avbv", "AV / BV 互转", "BV", "B站 AV 号与 BV 号互转，支持直接粘贴视频链接（本地离线）"
+)
+private val COLOR_HUB_ENTRY = UnitHubEntry(
+    "color", "色码互转", "#", "HEX / RGB / HSL / HSV / CMYK 互转，内置 144 色板点选"
 )
 private val GEOCODE_HUB_ENTRY = UnitHubEntry(
     "geocode", "地址经纬度", "⌖", "OpenStreetMap 地址与经纬度互查 · 每秒限 1 次（需联网）"
@@ -123,8 +130,8 @@ fun UnitsScreen(isActivePage: Boolean = true) {
     val clipboard = LocalClipboardManager.current
     val networkToolsVisible by AiSettingsRepository.networkToolsVisible.collectAsState()
     val visibleUnitTabs = remember(networkToolsVisible) {
-        if (networkToolsVisible) UNIT_TABS + COORD_HUB_ENTRY + FX_HUB_ENTRY + GEOCODE_HUB_ENTRY
-        else UNIT_TABS + COORD_HUB_ENTRY
+        if (networkToolsVisible) UNIT_TABS + COORD_HUB_ENTRY + FX_HUB_ENTRY + GEOCODE_HUB_ENTRY + AVBV_HUB_ENTRY + COLOR_HUB_ENTRY
+        else UNIT_TABS + COORD_HUB_ENTRY + AVBV_HUB_ENTRY + COLOR_HUB_ENTRY
     }
     var selectedCatId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(networkToolsVisible) {
@@ -237,6 +244,8 @@ fun UnitsScreen(isActivePage: Boolean = true) {
                         )
                         "fx" -> item(key = "fx_exchange_panel") { FxExchangePanel() }
                         "coord" -> item(key = "geo_coord_panel") { GeoCoordPanel() }
+                    "avbv" -> item(key = "avbv_panel") { AvBvPanel() }
+                    "color" -> item(key = "color_panel") { ColorConvertPanel() }
                         "geocode" -> item(key = "geo_address_panel") { GeoAddressPanel() }
                         "ts" -> m3TimestampPanel(
                             input = tsInput,
