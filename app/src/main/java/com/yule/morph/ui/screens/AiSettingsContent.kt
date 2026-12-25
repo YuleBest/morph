@@ -62,6 +62,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
     val model by AiSettingsRepository.model.collectAsState()
     val autoExecute by AiSettingsRepository.autoExecuteJobs.collectAsState()
     val networkDisabled by AiSettingsRepository.networkDisabled.collectAsState()
+    val processDefaultExpanded by AiSettingsRepository.processDefaultExpanded.collectAsState()
     val hasApiKey by AiSettingsRepository.hasApiKey.collectAsState()
 
     var apiKeyText by remember { mutableStateOf(AiSettingsRepository.apiKey() ?: "") }
@@ -237,7 +238,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
         ) {
             M3SegmentedSwitchItem(
                 index = 0,
-                count = 2,
+                count = 3,
                 title = "自动执行转换任务",
                 summary = if (autoExecute) "已开启：预检通过后直接入队，不再弹方案确认卡" else "默认关闭：AI 提交转换前会弹确认卡，由你把关",
                 checked = autoExecute,
@@ -245,11 +246,19 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 1,
-                count = 2,
+                count = 3,
                 title = "禁用 AI 联网",
                 summary = if (networkDisabled) "当前已禁止 AI 一切网络请求（本地转换不受影响）" else "开启后 AI 所有请求会在本地直接拦截，随时可关回",
                 checked = networkDisabled,
                 onCheckedChange = { AiSettingsRepository.setNetworkDisabled(it) }
+            )
+            M3SegmentedSwitchItem(
+                index = 2,
+                count = 3,
+                title = "思考与工具过程默认展开",
+                summary = if (processDefaultExpanded) "默认展开显示思考与工具调用过程（仍可手动折叠）" else "默认折叠成小卡片，保持界面干净；点击卡片可临时展开查看",
+                checked = processDefaultExpanded,
+                onCheckedChange = { AiSettingsRepository.setProcessDefaultExpanded(it) }
             )
         }
 

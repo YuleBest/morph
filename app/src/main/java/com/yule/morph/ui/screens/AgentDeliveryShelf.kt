@@ -4,7 +4,16 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yule.morph.agent.tools.DeliveryUiItem
 import com.yule.morph.agent.tools.SessionDeliveryState
+import com.yule.morph.agent.tools.summarizeDeliveryFormats
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.TaskQueueRepository
 import java.io.File
@@ -40,16 +52,26 @@ internal fun DeliveryShelf(state: SessionDeliveryState) {
     val context = LocalContext.current
     val allTasks by TaskQueueRepository.tasks.collectAsState()
 
+    // Default collapsed: only shows count + grouped format summary, expandable with smooth animation.
+    var expanded by remember(state.sourceMessageId, state.items.size) { mutableStateOf(false) }
+    val summaryText = remember(state.items) { summarizeDeliveryFormats(state.items) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -61,78 +83,111 @@ internal fun DeliveryShelf(state: SessionDeliveryState) {
             Spacer(Modifier.width(10.dp))
             Text(
                 text = "交付文件（${state.items.size}）",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f)
             )
-        }
-
-        if (state.note.isNotBlank()) {
             Text(
-                text = state.note,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
+                text = if (expanded) "收起" else "展开",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.items.forEach { item ->
+        Text(
+            text = summaryText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(top = 8.dp)
+        )
+
+        AnimatedContent(
+            targetState = expanded,
+            transitionSpec = {
+                (fadeIn(tween(200)) + expandVertically(tween(260, easing = FastOutSlowInEasing))) togetherWith
+                    (fadeOut(tween(140)) + shrinkVertically(tween(220, easing = FastOutSlowInEasing)))
+            },
+            label = "deliveryShelfExpand"
+        ) { isExp ->
+            if (isExp) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceBright)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val sizeStr = if (item.sizeBytes >= 0) " · ${FileActions.formatBytes(item.sizeBytes)}" else ""
-                    Text(
-                        text = "${item.format}$sizeStr",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (item.path.isNotBlank()) {
+                    if (state.note.isNotBlank()) {
                         Text(
-                            text = item.path,
+                            text = state.note,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                         )
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.items.forEach { item ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceBright)
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = item.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val sizeStr = if (item.sizeBytes >= 0) " · ${FileActions.formatBytes(item.sizeBytes)}" else ""
+                                Text(
+                                    text = "${item.format}$sizeStr",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (item.path.isNotBlank()) {
+                                    Text(
+                                        text = item.path,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                    val liveTask = remember(allTasks, item.refId) {
-                        if (item.kind == "task") allTasks.firstOrNull { it.id == item.refId } else null
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(onClick = {
-                            val ok = if (liveTask != null && item.uri.isNotBlank()) {
-                                FileActions.openOutput(context, liveTask) || openUriDirect(context, item.uri, item.name)
-                            } else openUriDirect(context, item.uri, item.name)
-                            if (!ok) Toast.makeText(context, "未找到能打开该文件的 App", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Text("打开")
-                        }
-                        FilledTonalButton(onClick = {
-                            val ok = if (liveTask != null) {
-                                FileActions.shareOutput(context, liveTask) || shareUriDirect(context, item.uri, item.name)
-                            } else shareUriDirect(context, item.uri, item.name)
-                            if (!ok) Toast.makeText(context, "分享失败", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Text("分享")
+                                val liveTask = remember(allTasks, item.refId) {
+                                    if (item.kind == "task") allTasks.firstOrNull { it.id == item.refId } else null
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Button(onClick = {
+                                        val ok = if (liveTask != null && item.uri.isNotBlank()) {
+                                            FileActions.openOutput(context, liveTask) || openUriDirect(context, item.uri, item.name)
+                                        } else openUriDirect(context, item.uri, item.name)
+                                        if (!ok) Toast.makeText(context, "未找到能打开该文件的 App", Toast.LENGTH_SHORT).show()
+                                    }) {
+                                        Text("打开")
+                                    }
+                                    FilledTonalButton(onClick = {
+                                        val ok = if (liveTask != null) {
+                                            FileActions.shareOutput(context, liveTask) || shareUriDirect(context, item.uri, item.name)
+                                        } else shareUriDirect(context, item.uri, item.name)
+                                        if (!ok) Toast.makeText(context, "分享失败", Toast.LENGTH_SHORT).show()
+                                    }) {
+                                        Text("分享")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            } else {
+                Spacer(Modifier.width(0.dp))
             }
         }
     }

@@ -22,6 +22,7 @@ object AiSettingsRepository {
     private const val KEY_AUTO_EXECUTE = "auto_execute_jobs"
     private const val KEY_NETWORK_DISABLED = "network_disabled"
     private const val KEY_MAX_STEPS = "max_steps"
+    private const val KEY_PROCESS_DEFAULT_EXPANDED = "process_default_expanded"
 
     val providerPresets: List<ProviderPreset> = listOf(
         ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", listOf("deepseek-chat", "deepseek-reasoner")),
@@ -58,6 +59,9 @@ object AiSettingsRepository {
     private val _maxSteps = MutableStateFlow(20)
     val maxSteps: StateFlow<Int> = _maxSteps.asStateFlow()
 
+    private val _processDefaultExpanded = MutableStateFlow(false)
+    val processDefaultExpanded: StateFlow<Boolean> = _processDefaultExpanded.asStateFlow()
+
     private val _hasApiKey = MutableStateFlow(false)
     val hasApiKey: StateFlow<Boolean> = _hasApiKey.asStateFlow()
 
@@ -73,6 +77,7 @@ object AiSettingsRepository {
         _autoExecuteJobs.value = prefs.getBoolean(KEY_AUTO_EXECUTE, false)
         _networkDisabled.value = prefs.getBoolean(KEY_NETWORK_DISABLED, false)
         _maxSteps.value = prefs.getInt(KEY_MAX_STEPS, 20).coerceIn(5, 60)
+        _processDefaultExpanded.value = prefs.getBoolean(KEY_PROCESS_DEFAULT_EXPANDED, false)
         _hasApiKey.value = keyStore.hasKey()
         initialized = true
     }
@@ -123,6 +128,11 @@ object AiSettingsRepository {
     fun setNetworkDisabled(value: Boolean) {
         _networkDisabled.value = value
         prefs.edit().putBoolean(KEY_NETWORK_DISABLED, value).apply()
+    }
+
+    fun setProcessDefaultExpanded(value: Boolean) {
+        _processDefaultExpanded.value = value
+        prefs.edit().putBoolean(KEY_PROCESS_DEFAULT_EXPANDED, value).apply()
     }
 
     fun setMaxSteps(value: Int) {

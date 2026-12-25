@@ -139,6 +139,7 @@ fun AgentChatScreen(
     val hasKey by AiSettingsRepository.hasApiKey.collectAsState()
     val baseUrlFlow by AiSettingsRepository.baseUrl.collectAsState()
     val modelName by AiSettingsRepository.model.collectAsState()
+    val processDefaultExpanded by AiSettingsRepository.processDefaultExpanded.collectAsState()
     val configured = hasKey && baseUrlFlow.isNotBlank()
 
     var composerText by rememberSaveable { mutableStateOf("") }
@@ -458,6 +459,7 @@ fun AgentChatScreen(
                 }
                 is ChatRow.Process -> ProcessRow(
                     row = row,
+                    defaultExpandedPref = processDefaultExpanded,
                     liveDraftParts = if (row.isActiveTurn) uiState.draftParts else emptyList(),
                     sessionFiles = sessionFiles,
                     storageGate = storageGate,
@@ -675,6 +677,7 @@ private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, com.yule.
 @Composable
 private fun ProcessRow(
     row: ChatRow.Process,
+    defaultExpandedPref: Boolean,
     liveDraftParts: List<ChatPart>,
     sessionFiles: List<com.yule.morph.agent.core.SessionFileEntry>,
     storageGate: (() -> Unit) -> Unit,
@@ -704,16 +707,15 @@ private fun ProcessRow(
     }
 
     val hasPending = allTools.any { it.isPendingUserAction() }
-    // Stay expanded throughout the whole active phase (running OR waiting for user approval/answer)
-    // so clicking approve/reject never collapses the card under the finger mid-interaction.
-    val isActivePhase = isRunningNow || hasPending
 
     var userToggled by remember(group.id) { mutableStateOf(false) }
-    var expanded by remember(group.id) { mutableStateOf(isActivePhase) }
-    LaunchedEffect(isActivePhase) {
-        if (!userToggled) expanded = isActivePhase
+    var expanded by remember(group.id, defaultExpandedPref) { mutableStateOf(defaultExpandedPref) }
+    LaunchedEffect(defaultExpandedPref) {
+        if (!userToggled) expanded = defaultExpandedPref
     }
+    // Pending approval/ask_user cards stay visible so action buttons are never hidden.
     val effectivelyExpanded = expanded || hasPending
+    val isActivePhase = isRunningNow || hasPending
 
     Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         AnimatedContent(
@@ -812,7 +814,7 @@ private fun ProcessRow(
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
+                        text = if (isRunningNow) "思考与工具进行中（已 ${allTools.size} 次调用 · 点击展开）" else "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
