@@ -83,18 +83,54 @@ internal fun rememberAnchorBottomMinHeight(
 ): IntState {
     val minHeight = remember { mutableIntStateOf(0) }
     val currentRows by rememberUpdatedState(rows)
-    val currentAnchorHeight by rememberUpdatedState(anchor.anchorItemHeightPx)
     val density = LocalDensity.current
     val peekPx = with(density) { AnchorPeekHeight.roundToPx() }
 
     LaunchedEffect(rows) { anchor.onRowsChanged(rows) }
 
-    // User-initiated scrolling immediately releases pinning.
+    // 1. User-initiated scrolling releases pinning immediately.
     LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling && !anchor.selfScrolling) anchor.pinned = false
+        }
+    }
+
+    // 2. Programmatic anchor animation only on explicit new-user-message scroll requests.
+    LaunchedEffect(anchor.scrollRequest) {
+        if (anchor.scrollRequest == 0) return@LaunchedEffect
+        try {
+            withFrameNanos {}
+            withFrameNanos {}
+            val key = anchor.anchorKey ?: return@LaunchedEffect
+            val index = currentRows.indexOfFirst { it.key == key }
+            if (index < 0) return@LaunchedEffect
+
+            fun targetOffset(): Int = (anchor.anchorItemHeightPx - peekPx).coerceAtLeast(0)
+
+            anchor.selfScrolling = true
+            try {
+                listState.animateScrollToItem(index, targetOffset())
+                withFrameNanos {}
+                val off = targetOffset()
+                if (listState.firstVisibleItemIndex != index || listState.firstVisibleItemScrollOffset != off) {
+                    listState.animateScrollToItem(index, off)
+                }
+            } finally {
+                anchor.selfScrolling = false
+            }
+            anchor.pinned = true
+        } finally {
+            anchor.scrollPending = false
+        }
+    }
+
+    // 3. Dynamic bottom spacer & pinned correction (keeps anchor steady on card collapse/expand).
+    LaunchedEffect(listState) {
+        val anchorIndexState = derivedStateOf { anchor.anchorKey?.let { key -> currentRows.indexOfFirst { it.key == key } } ?: -1 }
         snapshotFlow {
             AnchorFrameState(
                 layout = listState.layoutInfo,
-                anchorIndex = anchorIndexFlow.value,
+                anchorIndex = anchorIndexState.value,
                 lastIndex = currentRows.lastIndex,
                 anchorHeight = anchor.anchorItemHeightPx,
                 peek = peekPx
