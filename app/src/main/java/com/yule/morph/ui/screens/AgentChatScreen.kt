@@ -56,6 +56,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,7 +93,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -333,16 +333,17 @@ fun AgentChatScreen(
             private var accum = 0f
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (!immersiveEnabled || source != NestedScrollSource.UserInput) return Offset.Zero
-                // available.y > 0: user scrolls up toward older messages -> hide selected bars
+                // Swiping finger UP (available.y < 0) browses further down content -> hide bars.
+                // Swiping finger DOWN (available.y > 0) browses back up -> restore bars.
                 val dy = available.y
-                if (dy > 0f) {
-                    if (accum < 0f) accum = 0f
-                    accum += dy
-                    if (accum > 160f && lazyListState.canScrollForward) barsVisible = false
-                } else if (dy < 0f) {
+                if (dy < 0f) {
                     if (accum > 0f) accum = 0f
                     accum += dy
-                    if (accum < -160f) barsVisible = true
+                    if (accum < -160f && lazyListState.canScrollForward) barsVisible = false
+                } else if (dy > 0f) {
+                    if (accum < 0f) accum = 0f
+                    accum += dy
+                    if (accum > 160f) barsVisible = true
                 }
                 return Offset.Zero
             }
@@ -357,16 +358,21 @@ fun AgentChatScreen(
         label = "topBarSlide"
     )
     val bottomBarOffsetPx by animateFloatAsState(
-        targetValue = if (hideInputTarget) -(bottomBarHeightPx.takeIf { it > 0 } ?: 360).toFloat() else 0f,
+        targetValue = if (hideInputTarget) (bottomBarHeightPx.takeIf { it > 0 } ?: 360).toFloat() else 0f,
         animationSpec = tween(240, easing = FastOutSlowInEasing),
         label = "bottomBarSlide"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+        ) {
         LazyColumn(
             state = lazyListState,
             modifier = Modifier
@@ -471,7 +477,7 @@ fun AgentChatScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Morph Agent", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Morph Agent", color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Box {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -562,14 +568,19 @@ fun AgentChatScreen(
                     }) {
                         Icon(Icons.Rounded.AddComment, contentDescription = "新建对话")
                     }
-                    IconButton(onClick = onOpenAiSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "AI 设置")
-                    }
                     Box {
                         IconButton(onClick = { overflowOpen = true }) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = "更多选项")
                         }
                         DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("AI 设置") },
+                                onClick = {
+                                    overflowOpen = false
+                                    onOpenAiSettings()
+                                }
+                            )
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("复制 Markdown 日志到剪贴板") },
                                 onClick = {
@@ -600,7 +611,10 @@ fun AgentChatScreen(
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         }
@@ -761,7 +775,7 @@ fun AgentChatScreen(
 
         if (canScrollForward) {
             val hasDeliveryRow = rows.any { it is ChatRow.Delivery }
-            val visibleBottomBarPx = (bottomBarHeightPx.toFloat() + bottomBarOffsetPx).coerceAtLeast(0f)
+            val visibleBottomBarPx = (bottomBarHeightPx.toFloat() - bottomBarOffsetPx).coerceIn(0f, bottomBarHeightPx.toFloat())
             FloatingActionButton(
                 onClick = {
                     scope.launch {
@@ -790,6 +804,7 @@ fun AgentChatScreen(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
+        }
         }
     }
 

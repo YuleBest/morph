@@ -696,8 +696,8 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             M3SegmentedSwitchItem(
                 index = 0,
                 count = 3,
-                title = "向上滚动对话时收起栏位",
-                summary = if (immersiveEnabled) "已开启：向上翻阅历史时平滑收起选中区域，向下滚动或回到底部自动恢复" else "默认关闭。开启后顶栏与输入框改为悬浮覆盖，收起后不留空隙",
+                title = "浏览内容时自动收起栏位",
+                summary = if (immersiveEnabled) "已开启：向上滑屏（往下看内容）时顶栏向上、输入框向下收起；向下滑屏或回到底部恢复" else "默认关闭。开启后顶栏与输入框悬浮在对话上方，收起后不留空隙",
                 checked = immersiveEnabled,
                 onCheckedChange = { AiSettingsRepository.setImmersiveScrollEnabled(it) }
             )
