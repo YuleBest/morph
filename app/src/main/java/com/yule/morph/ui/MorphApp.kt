@@ -4,8 +4,14 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,10 +120,22 @@ fun MorphApp() {
                 .fillMaxSize()
                 .background(appBackgroundColor())
         ) {
-            Crossfade(
+            AnimatedContent(
                 targetState = currentRoute,
-                animationSpec = tween(160),
-                label = "routeCrossfade"
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val forward = initialState is Route.Main && targetState is Route.ConvertSetup
+                    val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
+                    val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
+                    (
+                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing), initialOffsetX = enterOffset) +
+                            fadeIn(tween(220))
+                        ) togetherWith (
+                        slideOutHorizontally(tween(280, easing = FastOutSlowInEasing), targetOffsetX = exitOffset) +
+                            fadeOut(tween(200))
+                        )
+                },
+                label = "routeSlideTransition"
             ) { route ->
                 when (route) {
                     is Route.Main -> MainTabsScaffold(

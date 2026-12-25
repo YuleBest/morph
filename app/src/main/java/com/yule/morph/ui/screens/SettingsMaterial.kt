@@ -1,5 +1,13 @@
 package com.yule.morph.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -61,24 +70,42 @@ internal fun SettingsMaterial(
     onOpenSection: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    when (section) {
-        SETTINGS_SECTION_APPEARANCE -> MaterialPageScaffold(title = "外观设置", onBack = onBack) {
-            settingsAppearanceItems(state, actions)
+    AnimatedContent(
+        targetState = section,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val forward = initialState == null && targetState != null
+            val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
+            val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
+            (
+                slideInHorizontally(tween(280, easing = FastOutSlowInEasing), initialOffsetX = enterOffset) +
+                    fadeIn(tween(220))
+                ) togetherWith (
+                slideOutHorizontally(tween(280, easing = FastOutSlowInEasing), targetOffsetX = exitOffset) +
+                    fadeOut(tween(200))
+                )
+        },
+        label = "settingsSectionTransition"
+    ) { targetSection ->
+        when (targetSection) {
+            SETTINGS_SECTION_APPEARANCE -> MaterialPageScaffold(title = "外观设置", onBack = onBack) {
+                settingsAppearanceItems(state, actions)
+            }
+            SETTINGS_SECTION_HOME_LAYOUT -> MaterialPageScaffold(title = "首页布局", onBack = onBack) {
+                settingsHomeLayoutItems(state, actions)
+            }
+            SETTINGS_SECTION_CONVERT -> MaterialPageScaffold(title = "转换与输出", onBack = onBack) {
+                settingsConvertItems(state, actions)
+            }
+            SETTINGS_SECTION_BACKGROUND -> MaterialPageScaffold(title = "后台与通知", onBack = onBack) {
+                settingsBackgroundItems(state, actions)
+                settingsNotifyItems(state, actions)
+            }
+            SETTINGS_SECTION_ABOUT -> MaterialPageScaffold(title = "关于 Morph", onBack = onBack) {
+                settingsAboutItems(state)
+            }
+            else -> SettingsRootMaterial(state = state, onOpenSection = onOpenSection)
         }
-        SETTINGS_SECTION_HOME_LAYOUT -> MaterialPageScaffold(title = "首页布局", onBack = onBack) {
-            settingsHomeLayoutItems(state, actions)
-        }
-        SETTINGS_SECTION_CONVERT -> MaterialPageScaffold(title = "转换与输出", onBack = onBack) {
-            settingsConvertItems(state, actions)
-        }
-        SETTINGS_SECTION_BACKGROUND -> MaterialPageScaffold(title = "后台与通知", onBack = onBack) {
-            settingsBackgroundItems(state, actions)
-            settingsNotifyItems(state, actions)
-        }
-        SETTINGS_SECTION_ABOUT -> MaterialPageScaffold(title = "关于 Morph", onBack = onBack) {
-            settingsAboutItems(state)
-        }
-        else -> SettingsRootMaterial(state = state, onOpenSection = onOpenSection)
     }
 }
 

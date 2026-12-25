@@ -2,6 +2,14 @@ package com.yule.morph.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -123,132 +132,149 @@ fun UnitsScreen(isActivePage: Boolean = true) {
         }
     }
 
-    val currentCatId = selectedCatId
-    if (currentCatId == null) {
-        MaterialPageScaffold(title = "换算", subtitle = "单位换算 · 进制 · 时间戳") {
-            UNIT_HUB_GROUPS.forEach { (groupTitle, ids) ->
-                val entries = ids.mapNotNull { id -> UNIT_TABS.firstOrNull { it.id == id } }
-                item(key = "hub_header_$groupTitle") { M3SectionHeader(title = groupTitle) }
-                items(
-                    items = entries,
-                    key = { "hub_item_${it.id}" }
-                ) { entry ->
-                    val index = entries.indexOf(entry)
-                    Column {
-                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            M3SegmentedItem(
-                                index = index,
-                                count = entries.size,
-                                title = entry.tabLabel,
-                                summary = entry.summary,
-                                onClick = { selectedCatId = entry.id },
-                                leading = {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(end = 4.dp)
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(13.dp))
-                                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = entry.badge,
-                                            style = MaterialTheme.typography.labelLarge.copy(
-                                                fontFamily = LocalMonoFontFamily.current,
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            maxLines = 1
+    AnimatedContent(
+        targetState = selectedCatId,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            when {
+                initialState == null && targetState != null -> {
+                    (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(200)))
+                }
+                initialState != null && targetState == null -> {
+                    (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(200)))
+                }
+                else -> fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+            }
+        },
+        label = "unitsPageTransition"
+    ) { currentCatId ->
+        if (currentCatId == null) {
+            MaterialPageScaffold(title = "换算", subtitle = "单位换算 · 进制 · 时间戳") {
+                UNIT_HUB_GROUPS.forEach { (groupTitle, ids) ->
+                    val entries = ids.mapNotNull { id -> UNIT_TABS.firstOrNull { it.id == id } }
+                    item(key = "hub_header_$groupTitle") { M3SectionHeader(title = groupTitle) }
+                    items(
+                        items = entries,
+                        key = { "hub_item_${it.id}" }
+                    ) { entry ->
+                        val index = entries.indexOf(entry)
+                        Column {
+                            Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                M3SegmentedItem(
+                                    index = index,
+                                    count = entries.size,
+                                    title = entry.tabLabel,
+                                    summary = entry.summary,
+                                    onClick = { selectedCatId = entry.id },
+                                    leading = {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(end = 4.dp)
+                                                .size(42.dp)
+                                                .clip(RoundedCornerShape(13.dp))
+                                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = entry.badge,
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontFamily = LocalMonoFontFamily.current,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    },
+                                    trailing = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                },
-                                trailing = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            )
-                        }
-                        if (index < entries.lastIndex) {
-                            Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+                                )
+                            }
+                            if (index < entries.lastIndex) {
+                                Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+                            }
                         }
                     }
                 }
             }
-        }
-        return
-    }
-
-    val chipScrollState = rememberScrollState()
-    val selectedChipIndex = UNIT_TABS.indexOfFirst { it.id == currentCatId }.coerceAtLeast(0)
-    val targetScrollPx = with(LocalDensity.current) {
-        ((selectedChipIndex - 1).coerceAtLeast(0) * 96).dp.toPx()
-    }
-    LaunchedEffect(currentCatId, chipScrollState.maxValue) {
-        if (chipScrollState.maxValue > 0) {
-            chipScrollState.scrollTo(targetScrollPx.toInt().coerceAtMost(chipScrollState.maxValue))
-        }
-    }
-    val currentTitle = UNIT_TABS.firstOrNull { it.id == currentCatId }?.tabLabel ?: "换算"
-
-    MaterialPageScaffold(
-        title = currentTitle,
-        onBack = { selectedCatId = null },
-        actions = {
-            TextButton(onClick = { selectedCatId = null }) {
-                Text("全部")
+        } else {
+            val chipScrollState = rememberScrollState()
+            val selectedChipIndex = UNIT_TABS.indexOfFirst { it.id == currentCatId }.coerceAtLeast(0)
+            val targetScrollPx = with(LocalDensity.current) {
+                ((selectedChipIndex - 1).coerceAtLeast(0) * 96).dp.toPx()
             }
-        }
-    ) {
-        item(key = "cat_chips") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(chipScrollState)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            LaunchedEffect(currentCatId, chipScrollState.maxValue) {
+                if (chipScrollState.maxValue > 0) {
+                    chipScrollState.scrollTo(targetScrollPx.toInt().coerceAtMost(chipScrollState.maxValue))
+                }
+            }
+            val currentTitle = UNIT_TABS.firstOrNull { it.id == currentCatId }?.tabLabel ?: "换算"
+
+            MaterialPageScaffold(
+                title = currentTitle,
+                onBack = { selectedCatId = null },
+                actions = {
+                    TextButton(onClick = { selectedCatId = null }) {
+                        Text("全部")
+                    }
+                }
             ) {
-                UNIT_TABS.forEach { entry ->
-                    FilterChip(
-                        selected = currentCatId == entry.id,
-                        onClick = { selectedCatId = entry.id },
-                        label = { Text(entry.tabLabel, maxLines = 1) }
+                item(key = "cat_chips") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(chipScrollState)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        UNIT_TABS.forEach { entry ->
+                            FilterChip(
+                                selected = currentCatId == entry.id,
+                                onClick = { selectedCatId = entry.id },
+                                label = { Text(entry.tabLabel, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+
+                when (currentCatId) {
+                    "base" -> m3BasePanel(
+                        input = baseInput,
+                        onInputChange = { baseInput = it },
+                        fromIdx = baseFromIdx,
+                        onFromIdxChange = { baseFromIdx = it },
+                        customRadixText = customRadixText,
+                        onCustomRadixChange = { customRadixText = it },
+                        onCopy = copyText
+                    )
+                    "ts" -> m3TimestampPanel(
+                        input = tsInput,
+                        onInputChange = { tsInput = it },
+                        modeIdx = tsModeIdx,
+                        onModeIdxChange = { tsModeIdx = it },
+                        utc = tsZoneUtc,
+                        onZoneChange = { tsZoneUtc = it },
+                        onCopy = copyText
+                    )
+                    else -> m3StandardUnitPanel(
+                        categoryId = currentCatId,
+                        inputText = inputText,
+                        onInputChange = { inputText = it },
+                        pairs = unitPairs.value,
+                        onPairChange = { pair -> unitPairs.value = unitPairs.value + (currentCatId to pair) },
+                        onOpenPicker = { pickerRequest = it },
+                        onCopy = copyText
                     )
                 }
             }
-        }
-
-        when (currentCatId) {
-            "base" -> m3BasePanel(
-                input = baseInput,
-                onInputChange = { baseInput = it },
-                fromIdx = baseFromIdx,
-                onFromIdxChange = { baseFromIdx = it },
-                customRadixText = customRadixText,
-                onCustomRadixChange = { customRadixText = it },
-                onCopy = copyText
-            )
-            "ts" -> m3TimestampPanel(
-                input = tsInput,
-                onInputChange = { tsInput = it },
-                modeIdx = tsModeIdx,
-                onModeIdxChange = { tsModeIdx = it },
-                utc = tsZoneUtc,
-                onZoneChange = { tsZoneUtc = it },
-                onCopy = copyText
-            )
-            else -> m3StandardUnitPanel(
-                categoryId = currentCatId,
-                inputText = inputText,
-                onInputChange = { inputText = it },
-                pairs = unitPairs.value,
-                onPairChange = { pair -> unitPairs.value = unitPairs.value + (currentCatId to pair) },
-                onOpenPicker = { pickerRequest = it },
-                onCopy = copyText
-            )
         }
     }
 
