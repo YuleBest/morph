@@ -175,7 +175,11 @@ data class SessionDeliveryState(
 
 /** Reads the most recent successful deliver_files call from persisted messages (no schema migration needed). */
 fun findLatestDelivery(messages: List<ChatMessage>): SessionDeliveryState? {
-    for (msg in messages.asReversed()) {
+    // Only inspect the latest turn (messages after the last user prompt). Starting a new turn clears the previous tray.
+    val lastUserIdx = messages.indexOfLast { it.role == com.yule.morph.agent.core.MessageRole.USER && !it.isInternal }
+    val startIdx = (lastUserIdx + 1).coerceIn(0, messages.size)
+    val segment = if (startIdx < messages.size) messages.subList(startIdx, messages.size).asReversed() else emptyList()
+    for (msg in segment) {
         val part = msg.toolParts.lastOrNull { it.toolName == "deliver_files" && it.isSettled } ?: continue
         val outStr = part.outputJson ?: continue
         val root = runCatching { deliveryJson.parseToJsonElement(outStr) as? JsonObject }.getOrNull() ?: continue

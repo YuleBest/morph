@@ -148,6 +148,13 @@ class AgentVerifyAndDeliverTest {
         assertNotNull(latest)
         assertEquals(1, latest!!.items.size)
         assertEquals(ok2.id, latest.items[0].refId)
+
+        // Sending a NEW user message clears previous turn's delivery from bottom tray
+        val newUser = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("你还可以干什么")))
+        assertNull(findLatestDelivery(listOf(m1, m2, newUser)))
+        // Pure text answer in the new turn still shows no stale tray
+        val textReply = ChatMessage(role = MessageRole.ASSISTANT, parts = listOf(ChatPart.Text("我主要能帮你转换格式")))
+        assertNull(findLatestDelivery(listOf(m1, m2, newUser, textReply)))
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,28 +12,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -42,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,27 +54,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.yule.morph.agent.core.ApprovalState
 import com.yule.morph.agent.core.ChatMessage
 import com.yule.morph.agent.core.ChatPart
+import com.yule.morph.agent.core.ConversationGroup
 import com.yule.morph.agent.core.MessageRole
 import com.yule.morph.agent.core.SessionFileEntry
+import com.yule.morph.agent.core.ToolExecState
+import com.yule.morph.agent.core.groupAgentConversation
+import com.yule.morph.agent.core.isPendingUserAction
+import com.yule.morph.agent.data.AiSettingsRepository
 import com.yule.morph.agent.session.AgentSessionManager
 import com.yule.morph.agent.tools.AgentPlanValidator
-import com.yule.morph.agent.tools.findLatestDelivery
-import com.yule.morph.ui.components.MarkdownText
 import com.yule.morph.agent.tools.AndroidAgentToolEnv
+import com.yule.morph.agent.tools.findLatestDelivery
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.job.formatFilterTag
+import com.yule.morph.ui.components.MarkdownText
 import com.yule.morph.ui.components.MaterialPageScaffold
 import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
@@ -101,9 +108,17 @@ fun AgentChatScreen(
     val uiState by manager.activeUiState.collectAsState()
     val sessionSummaries by manager.sessionSummaries.collectAsState()
 
+    val hasKey by AiSettingsRepository.hasApiKey.collectAsState()
+    val baseUrlFlow by AiSettingsRepository.baseUrl.collectAsState()
+    val modelName by AiSettingsRepository.model.collectAsState()
+    val configured = hasKey && baseUrlFlow.isNotBlank()
+
     var composerText by rememberSaveable { mutableStateOf("") }
     var composerFiles by rememberSaveable(stateSaver = inputListSaver) { mutableStateOf<List<InputFileInfo>>(emptyList()) }
     var historySheetOpen by remember { mutableStateOf(false) }
+
+    val lazyListState = rememberLazyListState()
+    val canScrollForward by remember { derivedStateOf { lazyListState.canScrollForward } }
 
     val toast: (String) -> Unit = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
     val storageGate = rememberLegacyStoragePermissionGate(onPermissionDenied = {
@@ -134,22 +149,41 @@ fun AgentChatScreen(
     }
     val fileById = remember(sessionFiles) { sessionFiles.associateBy { it.fileId } }
 
-    val hasKey by com.yule.morph.agent.data.AiSettingsRepository.hasApiKey.collectAsState()
-    val baseUrlFlow by com.yule.morph.agent.data.AiSettingsRepository.baseUrl.collectAsState()
-    val modelName by com.yule.morph.agent.data.AiSettingsRepository.model.collectAsState()
-    val configured = hasKey && baseUrlFlow.isNotBlank()
-    val visibleMessages = uiState.data.messages.filter { !it.isInternal }
+    val nonInternalMessages = remember(uiState.data.messages) { uiState.data.messages.filter { !it.isInternal } }
+    val groups: List<ConversationGroup> = remember(nonInternalMessages, uiState.isRunning) {
+        groupAgentConversation(nonInternalMessages, uiState.isRunning)
+    }
+    val showWelcome = groups.isEmpty() && uiState.draftParts.isEmpty()
+    val headerItemCount = (if (!configured) 1 else 0) + (if (showWelcome) 5 else 0)
     val deliveryState = remember(uiState.data.messages) { findLatestDelivery(uiState.data.messages) }
+    val showShelf = !uiState.isRunning && deliveryState != null
+    val totalLazyItems = headerCount + groups.size + (if (showShelf) 1 else 0)
+
+    // Auto-scroll on a new user turn: bring user's question to viewport top, then stop auto-scrolling.
+    var handledUserMsgId by remember { mutableStateOf<String?>(null) }
+    val latestUserMsg = nonInternalMessages.lastOrNull { it.role == MessageRole.USER }
+    LaunchedEffect(latestUserMsg?.id, headerItemCount) {
+        val targetUser = latestUserMsg ?: return@LaunchedEffect
+        if (targetUser.id == handledUserMsgId) return@LaunchedEffect
+        handledUserMsgId = targetUser.id
+        val rowIdx = groups.indexOfFirst { it is ConversationGroup.User && it.message.id == targetUser.id }
+        if (rowIdx >= 0) {
+            val targetLazyIndex = headerItemCount + rowIdx
+            runCatching { lazyListState.animateScrollToItem(targetLazyIndex, scrollOffset = 0) }
+        }
+    }
 
     MaterialPageScaffold(
         title = "AI 助手",
         subtitle = if (modelName.isBlank()) "BYOK 未配置模型" else modelName,
         onBack = onBack,
+        listState = lazyListState,
         actions = {
             TextButton(onClick = { historySheetOpen = true }) { Text("历史") }
             TextButton(onClick = {
                 manager.newSession()
                 composerFiles = emptyList()
+                handledUserMsgId = null
             }) { Text("新建") }
             TextButton(onClick = onOpenAiSettings) { Text("设置") }
         },
@@ -162,6 +196,24 @@ fun AgentChatScreen(
                     .imePadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
+                if (canScrollForward) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        FilledTonalButton(
+                            onClick = {
+                                scope.launch {
+                                    if (totalLazyItems > 0) lazyListState.animateScrollToItem(totalLazyItems - 1, 0)
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Text(
+                                text = if (showShelf) "查看交付文件 ↓" else "查看最新内容 ↓",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
                 if (uiState.isRunning || !uiState.statusText.isNullOrBlank()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
@@ -208,7 +260,7 @@ fun AgentChatScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         composerFiles.forEach { info ->
-                            androidx.compose.material3.AssistChip(
+                            AssistChip(
                                 onClick = { composerFiles = composerFiles.filterNot { it.uri == info.uri } },
                                 label = { Text(info.displayName.take(18), maxLines = 1) },
                                 trailingIcon = {
@@ -267,19 +319,19 @@ fun AgentChatScreen(
                         .padding(18.dp)
                 ) {
                     Text("先配置你的 BYOK 模型接口", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = "AI 助手通过你自己的 API Key 联网调用大模型来理解需求、编排转换工具；不使用 AI 时 Morph 依然完全离线可用。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
-                    Spacer(Modifier.height(10.dp))
-                    Button(onClick = onOpenAiSettings) { Text("去配置接口与密钥") }
+                    Spacer(Modifier.width(0.dp))
+                    Button(onClick = onOpenAiSettings, modifier = Modifier.padding(top = 10.dp)) { Text("去配置接口与密钥") }
                 }
             }
         }
 
-        if (visibleMessages.isEmpty() && uiState.draftParts.isEmpty()) {
+        if (showWelcome) {
             item(key = "welcome_card") {
                 Column(
                     modifier = Modifier
@@ -290,11 +342,12 @@ fun AgentChatScreen(
                         .padding(20.dp)
                 ) {
                     Text("用一句话交代任务，我来编排执行", style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.width(0.dp))
                     Text(
                         text = "我会先识别文件真实格式、挑选合适的转换预设与参数，经你确认后放进后台队列执行，完成后把文件交给你。",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(top = 8.dp)
                     )
                 }
             }
@@ -305,73 +358,44 @@ fun AgentChatScreen(
                 Triple("PDF 提取指定页", "把这份 PDF 的第 1–3 页单独提取出来", "先点底部「附件」选 PDF"),
                 Triple("单位与进制快算", "72 华氏度是多少摄氏度？顺便把 255 转成十六进制", "无需附件，直接点发送即可")
             )
-            items(suggestions, key = { it.first }) { (title, prompt, tip) ->
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    androidx.compose.material3.Card(
-                        onClick = {
-                            composerText = prompt
-                            toast(tip)
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(title, style = MaterialTheme.typography.titleSmall)
-                                Text(tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            items(suggestions, key = { "suggestion_" + it.first }) { (title, prompt, tip) ->
+                Card(
+                    onClick = {
+                        composerText = prompt
+                        toast(tip)
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleSmall)
+                            Text(tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
 
-        items(visibleMessages, key = { it.id }) { msg ->
-            MessageBubble(
-                message = msg,
-                fileById = fileById,
-                sessionFiles = sessionFiles,
-                storageGate = storageGate,
-                onOpenTasks = onOpenTasks
-            )
+        items(groups, key = { it.groupKey }) { group ->
+            when (group) {
+                is ConversationGroup.User -> UserTurnBubble(message = group.message, fileById = fileById)
+                is ConversationGroup.AgentTurn -> AgentTurnContent(
+                    group = group,
+                    isRunningNow = group.isActiveTurn,
+                    liveDraftParts = if (group.isActiveTurn) uiState.draftParts else emptyList(),
+                    sessionFiles = sessionFiles,
+                    storageGate = storageGate,
+                    onOpenTasks = onOpenTasks
+                )
+            }
         }
 
-        if (!uiState.isRunning && deliveryState != null) {
+        if (showShelf && deliveryState != null) {
             item(key = "delivery_shelf_${deliveryState.sourceMessageId}_${deliveryState.items.size}") {
                 DeliveryShelf(state = deliveryState)
-            }
-        }
-
-        if (uiState.draftParts.isNotEmpty()) {
-            item(key = "streaming_draft") {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    uiState.draftParts.forEach { part ->
-                        when (part) {
-                            is ChatPart.Text -> if (part.text.isNotBlank()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceBright)
-                                        .padding(16.dp)
-                                ) {
-                                    SelectionContainer { Text(part.text, style = MaterialTheme.typography.bodyLarge) }
-                                }
-                            }
-                            is ChatPart.Reasoning -> if (part.text.isNotBlank()) {
-                                Text(
-                                    "思考中：" + part.text.take(160) + if (part.text.length > 160) "…" else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                                )
-                            }
-                            is ChatPart.Tool -> Unit
-                        }
-                    }
-                }
             }
         }
     }
@@ -380,7 +404,7 @@ fun AgentChatScreen(
         ModalBottomSheet(onDismissRequest = { historySheetOpen = false }) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()) {
                 Text("历史会话", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.width(0.dp))
                 sessionSummaries.forEach { s ->
                     Row(
                         modifier = Modifier
@@ -391,145 +415,261 @@ fun AgentChatScreen(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${s.messageCount} 条消息", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(onClick = {
                             manager.switchSession(s.id)
                             composerFiles = emptyList()
+                            handledUserMsgId = null
                             historySheetOpen = false
                         }) { Text("打开") }
                     }
                 }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
 
 @Composable
-private fun MessageBubble(
-    message: ChatMessage,
-    fileById: Map<String, SessionFileEntry>,
+private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, SessionFileEntry>) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                SelectionContainer { Text(message.textContent, style = MaterialTheme.typography.bodyLarge) }
+            }
+        }
+        if (message.attachedFileIds.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                message.attachedFileIds.forEach { fid ->
+                    val entry = fileById[fid]
+                    Text(
+                        text = "$fid · ${entry?.input?.displayName ?: "附件"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentTurnContent(
+    group: ConversationGroup.AgentTurn,
+    isRunningNow: Boolean,
+    liveDraftParts: List<ChatPart>,
     sessionFiles: List<SessionFileEntry>,
     storageGate: (() -> Unit) -> Unit,
     onOpenTasks: () -> Unit
 ) {
-    val manager = AgentSessionManager.get()
     val context = LocalContext.current
-    if (message.role == MessageRole.USER) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.88f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    SelectionContainer { Text(message.textContent, style = MaterialTheme.typography.bodyLarge) }
-                }
-            }
-            if (message.attachedFileIds.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    message.attachedFileIds.forEach { fid ->
-                        val entry = fileById[fid]
-                        Text(
-                            text = "$fid · ${entry?.input?.displayName ?: "附件"}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-        return
+    val manager = AgentSessionManager.get()
+    val clipboard = LocalClipboardManager.current
+
+    val allTools = remember(group.messages) { group.messages.flatMap { it.toolParts } }
+    val reasoningTexts = remember(group.messages) {
+        group.messages.map { it.reasoningContent }.filter { it.isNotBlank() }
     }
+    val liveDraftReasoning = liveDraftParts.filterIsInstance<ChatPart.Reasoning>().joinToString("\n") { it.text }.trim()
+    val liveDraftText = liveDraftParts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
+
+    val finalMsgIdx = remember(group.messages, isRunningNow) {
+        val cleanIdx = group.messages.indexOfLast { it.toolParts.isEmpty() && it.textContent.isNotBlank() }
+        if (cleanIdx >= 0) cleanIdx
+        else if (!isRunningNow) group.messages.indexOfLast { it.textContent.isNotBlank() }
+        else -1
+    }
+    val finalText = if (finalMsgIdx >= 0) group.messages[finalMsgIdx].textContent else ""
+    val intermediateTexts = remember(group.messages, finalMsgIdx) {
+        group.messages.mapIndexedNotNull { idx, m ->
+            if (idx == finalMsgIdx) null
+            else m.parts.filterIsInstance<ChatPart.Text>().map { it.text }.filter { it.isNotBlank() }.joinToString("\n").ifBlank { null }
+        }
+    }
+
+    val hasPending = allTools.any { it.isPendingUserAction() }
+    val hasProcess = reasoningTexts.isNotEmpty() || allTools.isNotEmpty() || intermediateTexts.isNotEmpty() ||
+        (isRunningNow && (liveDraftReasoning.isNotBlank() || liveDraftText.isBlank()))
+
+    var userToggled by remember(group.id) { mutableStateOf(false) }
+    var expanded by remember(group.id) { mutableStateOf(isRunningNow) }
+    LaunchedEffect(isRunningNow) {
+        if (!userToggled) expanded = isRunningNow
+    }
+    val effectivelyExpanded = expanded || hasPending || isRunningNow
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        message.parts.forEach { part ->
-            when (part) {
-                is ChatPart.Text -> if (part.text.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceBright)
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
-                        MarkdownText(text = part.text, textColor = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-                is ChatPart.Reasoning -> if (part.text.isNotBlank()) {
-                    var expanded by remember(message.id, part.text.hashCode()) { mutableStateOf(false) }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        TextButton(
-                            onClick = { expanded = !expanded },
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text(if (expanded) "收起思考过程" else "展开思考过程", style = MaterialTheme.typography.labelMedium)
-                        }
-                        if (expanded) {
-                            SelectionContainer { Text(part.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                    }
-                }
-                is ChatPart.Tool -> ToolPartCard(
-                    messageId = message.id,
-                    tool = part,
-                    sessionFiles = sessionFiles,
-                    onOpenTasks = onOpenTasks,
-                    onApprove = { approved, reason ->
-                        if (approved) storageGate { manager.approveTool(message.id, part.toolCallId, true, reason) }
-                        else manager.approveTool(message.id, part.toolCallId, false, reason)
-                    },
-                    onAnswer = { answer -> manager.answerTool(message.id, part.toolCallId, answer) }
-                )
-            }
-        }
-        if (message.textContent.isNotBlank()) {
-            val clipboard = LocalClipboardManager.current
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 4.dp)
-            ) {
-                TextButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(message.textContent))
-                        Toast.makeText(context, "已复制回复", Toast.LENGTH_SHORT).show()
-                    },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+        if (hasProcess) {
+            if (effectivelyExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceBright)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("复制回复", style = MaterialTheme.typography.labelSmall)
-                }
-                message.usage?.let { u ->
-                    if (u.promptTokens > 0 || u.completionTokens > 0) {
-                        Spacer(Modifier.width(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !hasPending) {
+                                userToggled = true
+                                expanded = false
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("思考与工具过程", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Text(
-                            text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
+                            text = if (isRunningNow) "进行中" else "${allTools.size} 次工具调用",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (!hasPending) {
+                            Text(
+                                text = "  收起",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    val allReasoning = if (liveDraftReasoning.isNotBlank()) reasoningTexts + liveDraftReasoning else reasoningTexts
+                    if (allReasoning.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(12.dp)
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = allReasoning.joinToString("\n\n"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    intermediateTexts.forEach { t ->
+                        Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    allTools.forEach { part ->
+                        ToolPartCard(
+                            tool = part,
+                            sessionFiles = sessionFiles,
+                            onOpenTasks = onOpenTasks,
+                            onApprove = { approved, reason ->
+                                if (approved) storageGate { manager.approveToolForGroup(group.messages, part.toolCallId, reason) }
+                                else findMessageIdForTool(group.messages, part.toolCallId)?.let { mid ->
+                                    manager.approveTool(mid, part.toolCallId, false, reason)
+                                }
+                            },
+                            onAnswer = { answer ->
+                                findMessageIdForTool(group.messages, part.toolCallId)?.let { mid ->
+                                    manager.answerTool(mid, part.toolCallId, answer)
+                                }
+                            }
+                        )
+                    }
+                }
+            } else {
+                // Compact folded pill after delivery
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceBright)
+                        .clickable {
+                            userToggled = true
+                            expanded = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text("过程", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("展开", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
+        // Live streaming answer text while still producing
+        if (isRunningNow && liveDraftText.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceBright)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Text(liveDraftText, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+
+        if (finalText.isNotBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surfaceBright)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    MarkdownText(text = finalText, textColor = MaterialTheme.colorScheme.onSurface)
+                }
+                val usage = group.messages.lastOrNull { it.usage != null && !it.isInternal }?.usage
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(finalText))
+                            Toast.makeText(context, "已复制回复", Toast.LENGTH_SHORT).show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) {
+                        Text("复制回复", style = MaterialTheme.typography.labelSmall)
+                    }
+                    usage?.let { u ->
+                        if (u.promptTokens > 0 || u.completionTokens > 0) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -537,21 +677,35 @@ private fun MessageBubble(
     }
 }
 
+private fun findMessageIdForTool(messages: List<ChatMessage>, toolCallId: String): String? =
+    messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id
+
+private fun AgentSessionManager.approveToolForGroup(
+    messages: List<ChatMessage>,
+    toolCallId: String,
+    reason: String
+) {
+    val mid = findMessageIdForTool(messages, toolCallId) ?: return
+    approveTool(mid, toolCallId, true, reason)
+}
+
 @Composable
 private fun ToolPartCard(
-    messageId: String,
     tool: ChatPart.Tool,
     sessionFiles: List<SessionFileEntry>,
     onOpenTasks: () -> Unit,
     onApprove: (Boolean, String) -> Unit,
     onAnswer: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val title = when (tool.toolName) {
         "inspect_files" -> "识别文件格式"
         "get_preset_schema" -> "查询预设参数"
         "search_presets" -> "搜索转换功能"
         "unit_convert" -> "单位换算"
+        "calculate" -> "算术验算"
+        "deliver_files" -> "交付文件标记"
+        "get_task_status" -> "查询任务状态"
+        "cancel_tasks" -> "取消转换任务"
         "convert_base" -> "进制换算"
         "convert_timestamp" -> "时间戳换算"
         "validate_plan" -> "转换方案预检"
@@ -560,24 +714,24 @@ private fun ToolPartCard(
         "ask_user" -> "向你确认"
         else -> tool.toolName
     }
-    val isPending = !tool.isSettled && (tool.approvalState == ApprovalState.PENDING || (tool.toolName == "ask_user" && tool.approvalState != ApprovalState.ANSWERED && tool.approvalState != ApprovalState.DENIED))
+    val isPending = tool.isPendingUserAction()
     val statusLabel = when {
         tool.isSettled -> when {
-            tool.state == com.yule.morph.agent.core.ToolExecState.ERROR -> "未执行/出错"
+            tool.state == ToolExecState.ERROR -> "未执行/出错"
             tool.outputJson?.contains("\"USER_DENIED\"") == true -> "已拒绝"
             else -> "已完成"
         }
         isPending -> "待你处理"
-        tool.state == com.yule.morph.agent.core.ToolExecState.RUNNING -> "执行中"
+        tool.state == ToolExecState.RUNNING -> "执行中"
         else -> "待执行"
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
-            .padding(14.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f))
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -620,7 +774,8 @@ private fun ToolPartCard(
             }
         }
 
-        if (tool.taskIds.isNotEmpty()) {
+        // Show live task progress only on enqueue tool to avoid duplicate progress lists with await_tasks
+        if (tool.taskIds.isNotEmpty() && tool.toolName == "submit_conversion_jobs") {
             AgentTaskProgressList(taskIds = tool.taskIds, onOpenTasks = onOpenTasks)
         }
     }
@@ -634,7 +789,6 @@ private fun ConversionApprovalContent(
     onDenyReason: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var summaryText by remember { mutableStateOf<String?>(null) }
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
     var validating by remember { mutableStateOf(true) }
@@ -738,7 +892,7 @@ private fun AskUserContent(argumentsJson: String, onSubmit: (String) -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.width(2.dp))
     }
 
     val combinedAnswers: Map<String, String> = qs.associate { q ->
@@ -774,10 +928,10 @@ private fun AgentTaskProgressList(taskIds: List<String>, onOpenTasks: () -> Unit
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceBright)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         tasks.forEach { task ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
