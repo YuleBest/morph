@@ -144,7 +144,7 @@ class EnhancedUnitConvertTool : AgentTool {
             val msg = buildString {
                 append("单位 id 不存在或无法换算（category=$category，fromUnit=$fromUnit，toUnit=$toUnit）。")
                 if (suggestions.isNotEmpty()) append(suggestions.joinToString(" ") + " ")
-                append("该分类全部合法单位 id：$validText")
+                append("该分类可用单位 id：$validText")
             }
             return errorOut("UNIT_ERROR", msg)
         }
