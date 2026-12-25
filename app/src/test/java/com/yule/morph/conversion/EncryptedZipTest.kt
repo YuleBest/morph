@@ -85,7 +85,7 @@ class EncryptedZipTest {
         val dec = ZipCryptoCipher(password.toByteArray(StandardCharsets.UTF_8))
         val plainAll = ByteArray(cipher.size) { dec.decryptByte(cipher[it].toInt() and 0xFF).toByte() }
         val compressedData = plainAll.copyOfRange(12, plainAll.size) // skip 12-byte encryption header
-        val inflated = InflaterInputStream(ByteArrayInputStream(compressedData)).readBytes()
+        val inflated = InflaterInputStream(ByteArrayInputStream(compressedData), java.util.zip.Inflater(true)).readBytes()
         assertEquals("hello alpha", String(inflated, StandardCharsets.UTF_8))
         assertEquals(firstHeader.crc, CRC32().apply { update(inflated) }.value)
 
