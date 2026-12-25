@@ -593,13 +593,13 @@ private fun LazyListScope.settingsAboutItems(state: SettingsUiState) {
                 index = 1,
                 count = 3,
                 title = "开源许可",
-                summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · Google Sans Flex OFL-1.1 · ZXing / OkHttp / Markdown Renderer Apache-2.0"
+                summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · Google Sans Flex OFL-1.1 · Zip4j / ZXing / OkHttp / Markdown Renderer Apache-2.0"
             )
             M3SegmentedItem(
                 index = 2,
                 count = 3,
                 title = "支持纯离线使用",
-                summary = "本地转换与单位换算 100% 离线、不上传文件；AI 助手为可选 BYOK 联网功能，只连你自配的接口"
+                summary = "本地文件转换与常规单位换算 100% 离线、不上传文件；汇率与 BYOK Agent 为可选联网功能（均可在设置中关闭）"
             )
         }
     }

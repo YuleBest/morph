@@ -14,8 +14,6 @@ import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -86,10 +84,49 @@ object ArchiveCodec {
     // Packing
     // ---------------------------------------------------------------------
 
-    fun packZip(files: List<Pair<String, File>>, outputFile: File, level: Int = 6, checkCancelled: () -> Unit = {}) {
+    fun packZip(
+        files: List<Pair<String, File>>,
+        outputFile: File,
+        level: Int = 6,
+        checkCancelled: () -> Unit = {},
+        password: String? = null
+    ) {
         require(files.isNotEmpty()) { "没有可打包的文件" }
+        outputFile.parentFile?.mkdirs()
         val names = dedupEntryNames(files.map { it.first })
-        // Use JDK ZipOutputStream: robust under R8 and produces standard UTF-8 ZIP entries.
+        if (!password.isNullOrBlank()) {
+            // JDK ZipOutputStream cannot encrypt; zip4j ZipOutputStream streams encrypted entries with exact entry paths.
+            net.lingala.zip4j.io.outputstream.ZipOutputStream(
+                java.io.FileOutputStream(outputFile).buffered(64 * 1024),
+                password.toCharArray(),
+                Charsets.UTF_8
+            ).use { zipOut ->
+                files.forEachIndexed { index, (_, file) ->
+                    checkCancelled()
+                    val safeName = names[index].replace('\\', '/').trimStart('/')
+                    val params = net.lingala.zip4j.model.ZipParameters().apply {
+                        setCompressionMethod(net.lingala.zip4j.model.enums.CompressionMethod.DEFLATE)
+                        setEncryptFiles(true)
+                        setEncryptionMethod(net.lingala.zip4j.model.enums.EncryptionMethod.ZIP_STANDARD)
+                        setFileNameInZip(safeName)
+                        setEntrySize(file.length())
+                        setWriteExtendedLocalFileHeader(true)
+                        val mod = file.lastModified()
+                        if (mod > 0L) setLastModifiedFileTime(mod)
+                    }
+                    zipOut.putNextEntry(params)
+                    try {
+                        file.inputStream().use { input -> input.copyTo(zipOut, 64 * 1024) }
+                        zipOut.closeEntry()
+                    } catch (e: Throwable) {
+                        checkCancelled()
+                        throw e
+                    }
+                }
+            }
+            return
+        }
+        // Use JDK ZipOutputStream for unencrypted ZIPs: robust under R8 and produces standard UTF-8 ZIP entries.
         java.util.zip.ZipOutputStream(java.io.FileOutputStream(outputFile).buffered(64 * 1024)).use { out ->
             out.setLevel(level.coerceIn(0, 9))
             files.forEachIndexed { index, (_, file) ->
@@ -206,7 +243,7 @@ object ArchiveCodec {
 
         when {
             headArr.size >= 4 && headArr[0] == 'P'.code.toByte() && headArr[1] == 'K'.code.toByte() -> {
-                extractZip(archiveFile, destDir, budget, results, checkCancelled)
+                extractZip(archiveFile, password, destDir, budget, results, checkCancelled)
             }
             headArr.size >= 6 && headArr[0] == 0x37.toByte() && headArr[1] == 0x7A.toByte() -> {
                 extractSevenZ(archiveFile, destDir, budget, results, checkCancelled)
@@ -290,42 +327,39 @@ object ArchiveCodec {
         return results
     }
 
-    private fun extractZip(file: File, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>, checkCancelled: () -> Unit) {
-        val zip = ZipFile(file)
-        try {
-            val entries = zip.entries
-            while (entries.hasMoreElements()) {
-                checkCancelled()
-                val entry = zipEntryOf(entries.nextElement())
-                if (entry.isDirectory) continue
-                if (isJunkEntry(entry.name)) continue
-                if (entry.size > MAX_SINGLE_ENTRY_BYTES) {
-                    throw IOException("单个文件过大（超过 1GB 解压上限）：${entry.name}")
-                }
-                val rel = sanitizeRelativePath(entry.name)
-                val outFile = nextAvailableFile(destDir, rel.replace('/', '_'))
-                try {
-                    val ins = try {
-                        zip.getInputStream(entry)
-                    } catch (u: UnsupportedOperationException) {
-                        throw IllegalArgumentException("加密 ZIP 压缩包暂不支持解压，请先解除密码")
-                    } ?: throw IOException("无法读取压缩包条目：${entry.name}")
-                    ins.use { input ->
-                        FileOutputStream(outFile).use { fos ->
-                            copyBounded(input, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
-                        }
-                    }
-                } catch (t: Throwable) {
-                    outFile.delete()
-                    throw t
-                }
-                results.add(ExtractedItem(outFile, rel))
+    private fun extractZip(file: File, password: String?, destDir: File, budget: LongBudget, results: MutableList<ExtractedItem>, checkCancelled: () -> Unit) {
+        val hasPassword = !password.isNullOrBlank()
+        val zf = if (hasPassword) net.lingala.zip4j.ZipFile(file, password!!.toCharArray()) else net.lingala.zip4j.ZipFile(file)
+        val encrypted = runCatching { zf.isEncrypted }.getOrDefault(false)
+        if (encrypted && !hasPassword) {
+            throw IllegalArgumentException("该 ZIP 压缩包已设置密码保护，请在「解压密码 / archivePassword」中填写密码后重试")
+        }
+        val headers = zf.fileHeaders
+        for (entry in headers) {
+            checkCancelled()
+            val entryName = entry.fileName ?: continue
+            if (entry.isDirectory) continue
+            if (isJunkEntry(entryName)) continue
+            if (entry.uncompressedSize > MAX_SINGLE_ENTRY_BYTES) {
+                throw IOException("单个文件过大（超过 1GB 解压上限）：$entryName")
             }
-        } catch (t: Throwable) {
-            if (t is CancellationException || t is IllegalArgumentException || t is IOException) throw t
-            throw IOException("ZIP 解压失败：${t.message ?: "文件损坏"}")
-        } finally {
-            zip.close()
+            val rel = sanitizeRelativePath(entryName)
+            val outFile = nextAvailableFile(destDir, rel.replace('/', '_'))
+            try {
+                zf.getInputStream(entry).use { input ->
+                    FileOutputStream(outFile).use { fos ->
+                        copyBounded(input, BudgetOutputStream(fos, budget, MAX_SINGLE_ENTRY_BYTES, checkCancelled), checkCancelled)
+                    }
+                }
+            } catch (t: Throwable) {
+                outFile.delete()
+                checkCancelled()
+                if (hasPassword && (t is net.lingala.zip4j.exception.ZipException || t is java.io.IOException)) {
+                    throw IllegalArgumentException("解压加密文件失败（可能是解压密码错误或文件损坏）：$entryName")
+                }
+                throw t
+            }
+            results.add(ExtractedItem(outFile, rel))
         }
     }
 
@@ -524,7 +558,6 @@ object ArchiveCodec {
         }
     }
 
-    private fun zipEntryOf(any: Any): ZipArchiveEntry = any as ZipArchiveEntry
 
     private fun nextAvailableFile(dir: File, baseName: String): File {
         val safe = baseName.replace('/', '_')

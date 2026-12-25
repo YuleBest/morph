@@ -47,7 +47,7 @@ object PresetOptionsSpec {
         }
         ConversionMode.SUBTITLE -> setOf("subtitleStrip", "subtitleFps")
         ConversionMode.VECTOR -> setOf("vectorWidth", "vectorA4")
-        ConversionMode.ARCHIVE_PACK -> setOf("archivePassword")
+        ConversionMode.ARCHIVE_PACK -> if (preset.targetToken == "zip") setOf("archivePassword") else emptySet()
         ConversionMode.AUDIO_TOOL -> when (preset.targetToken) {
             "speed_m4a" -> setOf("audioToolSpeed")
             "trim_m4a" -> setOf("audioTrimStart", "audioTrimEnd")
@@ -171,7 +171,7 @@ object PresetOptionsSpec {
             } else opt.subtitleFps,
             vectorWidth = if ("vectorWidth" in allowed) clampInt("vectorWidth", 16, 8192, opt.vectorWidth, "SVG 输出宽度") else opt.vectorWidth,
             vectorA4 = if ("vectorA4" in allowed) raw.bool("vectorA4") ?: opt.vectorA4 else opt.vectorA4,
-            archivePassword = if ("archivePassword" in allowed) raw.str("archivePassword") ?: opt.archivePassword else opt.archivePassword,
+            archivePassword = if ("archivePassword" in allowed) (raw.str("archivePassword") ?: raw.str("password")) ?: opt.archivePassword else opt.archivePassword,
             audioToolSpeed = if ("audioToolSpeed" in allowed && raw.containsKey("audioToolSpeed")) {
                 val sp = raw.dbl("audioToolSpeed")
                 if (sp == null || sp !in 0.5..4.0) { errors += "变速倍率必须在 0.5–4.0 之间"; opt.audioToolSpeed } else sp.toFloat()
@@ -207,6 +207,11 @@ object PresetOptionsSpec {
             } else opt.fadeOutSec,
             qrText = if ("qrText" in allowed) raw.str("qrText") ?: opt.qrText else opt.qrText
         )
+        if (preset.mode == ConversionMode.ARCHIVE_PACK && preset.targetToken != "zip" &&
+            (!raw.str("archivePassword").isNullOrBlank() || !raw.str("password").isNullOrBlank())
+        ) {
+            errors += "仅「打包 ZIP」（pack_zip）支持密码加密；如需密码请改用 pack_zip，否则请去掉密码参数"
+        }
         return OptionValidation(opt, adjustments, errors)
     }
 
@@ -241,7 +246,7 @@ object PresetOptionsSpec {
         if ("vectorA4" in keys) lines += "- vectorA4: SVG 转 PDF 是否 A4，默认 false"
         if ("gifFps" in keys) lines += "- gifFps: 动图帧率默认 12；gifMaxDim: 最长边像素默认 720；gifLoop: 是否循环默认 true；gifFrameQuality: 1–100"
         if ("vidExtractFps" in keys || preset.mode == ConversionMode.VIDEO_TO_FRAMES) lines += "- vidExtractFps: 抽帧间隔秒数字符串如 \"1\""
-        if ("archivePassword" in keys) lines += "- archivePassword: 压缩密码字符串（仅用户明确提供密码时才填）"
+        if ("archivePassword" in keys) lines += "- archivePassword: ZIP 压缩包加密密码字符串（别名 password 也可；仅用户明确提供密码时才填，会生成真正的密码加密 ZIP）"
         if ("qrText" in keys) lines += "- qrText: 二维码文字/链接内容；留空则读取所选文本文件内容"
         return lines.joinToString("\n")
     }

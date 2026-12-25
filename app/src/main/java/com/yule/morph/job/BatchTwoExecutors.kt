@@ -170,8 +170,12 @@ object BatchTwoExecutors {
         val outFile = File(workDir, "packed.${format.extension}")
         val job = currentCoroutineContext().job
         val checkCancel: () -> Unit = { job.ensureActive() }
+        val packPassword = task.archiveParams?.password?.takeIf { it.isNotBlank() }
+        if (packPassword != null && format != ArchivePackFormat.ZIP) {
+            throw IllegalArgumentException("当前仅「打包 ZIP」支持密码加密（${format.label} 不支持密码）；请改用「打包 ZIP」预设")
+        }
         when (format) {
-            ArchivePackFormat.ZIP -> ArchiveCodec.packZip(entries, outFile, checkCancelled = checkCancel)
+            ArchivePackFormat.ZIP -> ArchiveCodec.packZip(entries, outFile, checkCancelled = checkCancel, password = packPassword)
             ArchivePackFormat.SEVEN_Z -> ArchiveCodec.packSevenZ(entries, outFile, checkCancelled = checkCancel)
             ArchivePackFormat.TAR -> ArchiveCodec.packTar(entries, outFile, gzip = false, checkCancelled = checkCancel)
             ArchivePackFormat.TAR_GZ -> ArchiveCodec.packTar(entries, outFile, gzip = true, checkCancelled = checkCancel)

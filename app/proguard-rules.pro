@@ -43,3 +43,7 @@
 
 # MaterialKolor (Poko annotations only)
 -dontwarn dev.drewhamilton.poko.**
+
+# Zip4j (ZIP AES/ZipCrypto read & write)
+-keep class net.lingala.zip4j.** { *; }
+-dontwarn net.lingala.zip4j.**

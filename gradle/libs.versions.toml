@@ -18,6 +18,7 @@ pdfboxAndroid = "2.0.27.0"
 commonsCompress = "1.21"
 xz = "1.10"
 junrar = "7.5.5"
+zip4j = "2.11.5"
 commonmark = "0.33.0"
 jsoup = "1.24.1"
 snakeyaml = "2.7"
@@ -50,6 +51,7 @@ pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
 junrar = { group = "com.github.junrar", name = "junrar", version.ref = "junrar" }
+zip4j = { group = "net.lingala.zip4j", name = "zip4j", version.ref = "zip4j" }
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 snakeyaml = { group = "org.yaml", name = "snakeyaml", version.ref = "snakeyaml" }

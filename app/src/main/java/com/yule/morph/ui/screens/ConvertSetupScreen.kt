@@ -367,7 +367,7 @@ fun ConvertSetupScreen(
                     title = "解压密码（如有）",
                     value = archivePassword,
                     onValueChange = { archivePassword = it },
-                    note = "支持 ZIP / 7Z / RAR / TAR / GZ；加密 ZIP 暂不支持"
+                    note = "支持 ZIP（含密码加密 ZIP）/ 7Z / RAR / TAR / GZ"
                 )
             }
             ConversionMode.AUDIO_TOOL -> when {
