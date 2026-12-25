@@ -237,7 +237,8 @@ object TaskQueueRepository {
                     outputUri = saved.uri,
                     outputDisplayPath = saved.displayPath,
                     outputSizeBytes = saved.sizeBytes,
-                    finishedAt = System.currentTimeMillis()
+                    finishedAt = System.currentTimeMillis(),
+                    outputFiles = OutputFileHelper.fromSavedOutputs(saved, it.outputBaseName, OutputFileHelper.fallbackExtForTask(it))
                 )
             }
         } catch (ce: CancellationException) {

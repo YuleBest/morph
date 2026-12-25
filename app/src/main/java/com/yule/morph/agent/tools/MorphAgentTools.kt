@@ -87,7 +87,7 @@ private fun jobsParametersSchema(): JsonObject = buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
                     put("presetId", stringProp("目标预设 id，可通过 search_presets 或 get_preset_schema 查询"))
-                    put("fileIds", stringArrayProp("会话文件编号，如 f1、f2"))
+                    put("fileIds", stringArrayProp("输入引用列表（可混用）：会话附件编号如 f1；已成功任务 taskId（自动展开全部产物，可多任务合并/逐个处理）；或 taskId:序号（如 <taskId>:2 取第 2 个产物，从 1 开始）"))
                     put("options", buildJsonObject {
                         put("type", "object")
                         put("description", "预设参数，可通过 get_preset_schema 查询支持项与示例")
@@ -111,7 +111,7 @@ internal class InspectFilesTool : AgentTool {
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
-            put("fileIds", stringArrayProp("会话文件编号，如 f1、f2"))
+            put("fileIds", stringArrayProp("输入引用列表（可混用）：会话附件编号如 f1；已成功任务 taskId（自动展开全部产物，可多任务合并/逐个处理）；或 taskId:序号（如 <taskId>:2 取第 2 个产物，从 1 开始）"))
         })
         put("required", requiredArray("fileIds"))
     }
@@ -123,7 +123,7 @@ internal class InspectFilesTool : AgentTool {
                 payloadJson = toolJson {
                     put("ok", false)
                     put("code", "EMPTY_FILE_IDS")
-                    put("message", "fileIds 不能为空，请传入用户已附加文件的编号（f1 等）")
+                    put("message", "fileIds 不能为空，可传会话附件编号（f1）或已成功任务的 taskId")
                 },
                 summary = "fileIds 不能为空"
             )
@@ -472,6 +472,7 @@ internal class SubmitConversionJobsTool(
             val payload = toolJson {
                 put("ok", false)
                 put("code", "PLAN_INVALID")
+                put("message", "本地预检未通过（这是程序预检错误，不是用户拒绝 USER_DENIED）。请阅读 errors 修正 presetId、fileIds（支持 f1、taskId 或 taskId:序号）或 options 后重新提交。")
                 put("errors", buildJsonArray { errors.forEach { add(JsonPrimitive(it)) } })
                 put("adjustments", buildJsonArray { result.adjustments.forEach { add(JsonPrimitive(it)) } })
             }

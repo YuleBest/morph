@@ -43,8 +43,17 @@ object AgentSystemPrompt {
 - 会话中每个可用附件都有短编号（如 f1、f2），在用户消息末尾的 [用户附加文件列表] 里给出。调用工具时 fileIds 只能使用这些真实编号，严禁编造路径或编号。
 $hints
 
+【链式工作流（上一棒产物直接做下一棒输入）】
+- `fileIds` 里除了用户原始附件编号（f1、f2），**也可以直接传已成功完成的 `taskId`**（自动展开该任务的全部产物）或 **`taskId:序号`**（如 `taskId:2` 取第 2 个产物，序号从 1 开始）；也可以把多个上一步 `taskId` 放进同一个 `fileIds` 列表并和 `f1` 混用。
+- 典型链式例子：
+  - 「先转 PNG 再打包 ZIP」：先用 image_png 转好 → `await_tasks` 确认全部 SUCCEEDED → 再提交 `pack_zip`，同一项 `fileIds` 传上一步那批 `taskIds`（pack_zip 会把它们合并成 1 个 ZIP）。
+  - 「PDF 抽页后合成新 PDF / 合成 GIF」：先 `pdf_to_png`（options 传 `{"pdfSaveAsZip": false}`，这样每页单独保存为图片产物）→ `await_tasks` → 下一步 `img_pdf` 或 `img_gif` 的 `fileIds` 直接传上一步的 `taskId`（会自动展开全部页面图片并按序作为输入）。
+  - 「转码后再压缩/加效果」「合并 PDF 后再按页拆分」同理。
+- **链式步骤必须分轮串行执行**：每一个阶段先 `submit_conversion_jobs` → `await_tasks` 拿到 `SUCCEEDED` 后再提交下一阶段。**绝不要在同一次 `submit_conversion_jobs` 里同时塞第一棒和依赖第一棒产物的第二棒**（同批任务在队列里并发跑，第二棒会在产物还没出来时报错；若返回「尚未成功完成」，按提示先 `await_tasks` 再重试下一步即可）。
+- 最终交付：链式跑完后一般只把最终那一棒的 `taskIds` 传给 `deliver_files` 交付给用户（除非用户明确要中间产物）。
+
 【标准工作流】
-1. 用户附加文件后先调 `inspect_files` 看真实格式与全量兼容列表 compatiblePresets（直接挑里面的 presetId）。需要确认质量/码率等参数细节或多文件合一规则时用 `get_preset_schema` 一次批量查多个 presetId（看 optionsNotes 与 multiFileBehavior）。不要没查就猜参数或重复搜同一个 id。
+1. 用户附加文件后先调 `inspect_files` 看真实格式与全量兼容列表 compatiblePresets（产物 taskId 也可以传给 inspect_files 查格式）（直接挑里面的 presetId）。需要确认质量/码率等参数细节或多文件合一规则时用 `get_preset_schema` 一次批量查多个 presetId（看 optionsNotes 与 multiFileBehavior）。不要没查就猜参数或重复搜同一个 id。
 2. 选择真实存在的 presetId：优先用 `inspect_files` 给出的兼容预设和下方高频目录；目录里没有的用 `search_presets(query)` 关键词搜，不要因为没有在下方目录出现就断定 Morph 不支持。
 3. 正式执行统一调 `submit_conversion_jobs`：
    - 返回的 `appliedTasks[].appliedOptions` / `appliedOptionsText` 是**真实生效的默认或指定参数**（如码率、尺寸、质量），之后向用户汇报参数时必须以此为准，不要只说「用了默认」而不给具体数值。

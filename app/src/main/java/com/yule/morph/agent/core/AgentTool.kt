@@ -35,6 +35,12 @@ interface AgentToolEnv {
     fun sessionFiles(): List<SessionFileEntry>
     suspend fun inspectFilesJson(fileIds: List<String>): String
     suspend fun detectSourceFormat(fileId: String): SourceFormat?
+
+    suspend fun resolveInputRefs(refs: List<String>): List<ResolvedInputRef> =
+        ChainedInputResolver.resolve(refs, sessionFiles(), emptyList())
+
+    suspend fun detectInputFormat(input: InputFileInfo, refKey: String): SourceFormat? =
+        detectSourceFormat(refKey)
     fun findTasksByIds(taskIds: List<String>): List<ConversionTask> = emptyList()
     fun recentTasks(limit: Int): List<ConversionTask> = emptyList()
     fun cancelTasks(taskIds: List<String>) = Unit

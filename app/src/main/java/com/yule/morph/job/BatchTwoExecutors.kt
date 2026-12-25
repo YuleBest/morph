@@ -221,6 +221,7 @@ object BatchTwoExecutors {
 
         val sub = task.outputBaseName.ifBlank { info.baseName }
         var first: SavedOutput? = null
+        val allSaved = mutableListOf<SavedOutput>()
         for (item in items) {
             currentCoroutineContext().ensureActive()
             val (base, ext) = splitBaseAndExt(item.file.name)
@@ -228,10 +229,11 @@ object BatchTwoExecutors {
                 context, item.file, base, ext, FileActions.guessMimeFromName(item.file.name),
                 OutputCategory.DOWNLOADS, customTreeUri, subFolder = sub
             )
+            allSaved += saved
             if (first == null) first = saved
         }
         val f = first ?: throw IOException("没有可保存的解压文件")
-        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}/（共 ${items.size} 个文件）")
+        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}/（共 ${items.size} 个文件）", allOutputs = allSaved)
     }
 
     suspend fun runPalette(

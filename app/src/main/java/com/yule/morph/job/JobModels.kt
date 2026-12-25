@@ -177,7 +177,8 @@ data class ConversionTask(
     val outputDisplayPath: String? = null,
     val outputSizeBytes: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val finishedAt: Long? = null
+    val finishedAt: Long? = null,
+    val outputFiles: List<OutputFileEntry> = emptyList()
 ) {
     val isActive: Boolean
         get() = status == JobStatus.QUEUED || status == JobStatus.RUNNING
@@ -185,6 +186,14 @@ data class ConversionTask(
     val canRetry: Boolean
         get() = status == JobStatus.FAILED || status == JobStatus.CANCELLED
 }
+
+@Serializable
+data class OutputFileEntry(
+    val uri: String,
+    val displayPath: String,
+    val name: String,
+    val sizeBytes: Long = -1L
+)
 
 /** Keeps all active tasks plus at most [maxInactive] most recent finished/cancelled/failed records. */
 fun trimTaskHistory(tasks: List<ConversionTask>, maxInactive: Int = 200): List<ConversionTask> {

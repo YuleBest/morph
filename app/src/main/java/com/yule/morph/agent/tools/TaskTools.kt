@@ -121,6 +121,24 @@ object TaskToolSupport {
         task.outputDisplayPath?.let { put("outputDisplayPath", it) }
         task.outputSizeBytes?.let { put("outputSizeBytes", it) }
         task.errorMessage?.let { put("errorMessage", it) }
+        if (task.status == JobStatus.SUCCEEDED) {
+            val outs = com.yule.morph.agent.core.ChainedInputResolver.resolve(
+                listOf(task.id), emptyList(), listOf(task)
+            ).firstOrNull()?.inputs.orEmpty()
+            if (outs.isNotEmpty()) {
+                put("taskInputRef", task.id)
+                put("outputFileRefs", buildJsonArray {
+                    outs.forEachIndexed { idx, o ->
+                        add(buildJsonObject {
+                            put("ref", if (outs.size == 1) task.id else "${task.id}:${idx + 1}")
+                            put("name", o.displayName)
+                            put("sizeBytes", o.sizeBytes)
+                        })
+                    }
+                })
+                put("chainHint", "将 taskInputRef 或 outputFileRefs 中的 ref 放进下一步 submit_conversion_jobs 的 fileIds，即可把本任务产物直接作为下一阶段输入（无需用户重新选文件）。")
+            }
+        }
     }
 }
 

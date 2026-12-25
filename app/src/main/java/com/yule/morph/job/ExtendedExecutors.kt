@@ -184,14 +184,16 @@ object ExtendedExecutors {
         val mime = if (targetJpg) "image/jpeg" else "image/png"
         val base = task.outputBaseName.ifBlank { info.baseName }
         var first: SavedOutput? = null
+        val allSaved = mutableListOf<SavedOutput>()
         files.forEachIndexed { index, pageFile ->
             val saved = OutputCommitter.commit(
                 context, pageFile, "${base}_p${index + 1}", ext, mime, OutputCategory.PICTURES, customTreeUri
             )
+            allSaved += saved
             if (first == null) first = saved
         }
         val f = first ?: throw IOException("未保存任何页面图片")
-        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}（共 ${files.size} 张，首张 ${f.displayPath.substringAfterLast('/')}）")
+        return f.copy(displayPath = "${f.displayPath.substringBeforeLast('/')}（共 ${files.size} 张，首张 ${f.displayPath.substringAfterLast('/')}）", allOutputs = allSaved)
     }
 
     suspend fun runSubtitle(

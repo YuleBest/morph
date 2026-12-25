@@ -40,61 +40,75 @@ class AndroidAgentToolEnv(
     override fun sessionFiles(): List<SessionFileEntry> = filesProvider()
 
     override suspend fun inspectFilesJson(fileIds: List<String>): String {
-        val map = sessionFiles().associateBy { it.fileId }
-        val validIds = fileIds.distinct().filter { it in map }
-        val missingIds = fileIds.distinct().filter { it !in map }
-        if (validIds.isEmpty()) {
+        val resolved = resolveInputRefs(fileIds)
+        val okResolved = resolved.filter { it.error == null && it.inputs.isNotEmpty() }
+        val badResolved = resolved.filter { it.error != null }
+        if (okResolved.isEmpty()) {
+            val sessionIds = sessionFiles().map { it.fileId }
             return buildJsonObject {
                 put("ok", false)
                 put("code", "FILE_NOT_FOUND")
-                put("message", "没有找到这些文件编号，请核对会话中的附件编号（如 f1、f2）")
-                put("availableFileIds", buildJsonArray { sessionFiles().forEach { add(kotlinx.serialization.json.JsonPrimitive(it.fileId)) } })
+                put("message", badResolved.mapNotNull { it.error }.distinct().take(4).joinToString("；").ifBlank { "未找到匹配的文件或产物" })
+                put("availableFileIds", buildJsonArray { sessionIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+                put("hint", "也可传已成功任务的 taskId 来查看产物格式")
             }.toString()
         }
 
         val fileObjects = withContext(Dispatchers.IO) {
-            validIds.map { id ->
-                val entry = map.getValue(id)
-                val info = entry.input
-                val detected = InputInspector.inspectCached(appContext, info)
-                val compatible = TargetCatalog.compatibleTargets(detected.format)
-                val recommended = TargetCatalog.recommendedTargets(listOf(detected.format))
-                buildJsonObject {
-                    put("fileId", id)
-                    put("displayName", info.displayName)
-                    put("extension", info.extension)
-                    put("sizeBytes", info.sizeBytes)
-                    put("sizeText", formatSize(info.sizeBytes))
-                    put("detectedFormat", detected.format.name)
-                    put("detectedLabel", detected.format.label)
-                    put("detectedByContentHeader", detected.byContent)
-                    put("recommendedPresetIds", buildJsonArray { recommended.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.id)) } })
-                    put("compatiblePresetCount", compatible.size)
-                    // Compact full list of compatible presets: "id: 短名" strings are tiny and avoid a second lookup
-                    put("compatiblePresets", buildJsonArray {
-                        compatible.take(70).forEach { p ->
-                            add(kotlinx.serialization.json.JsonPrimitive("${p.id}（${p.shortName}·${p.label}）"))
-                        }
-                    })
+            val outList = mutableListOf<kotlinx.serialization.json.JsonObject>()
+            okResolved.forEach { r ->
+                r.inputs.forEach { info ->
+                    val detected = InputInspector.inspectCached(appContext, info)
+                    val compatible = TargetCatalog.compatibleTargets(detected.format)
+                    val recommended = TargetCatalog.recommendedTargets(listOf(detected.format))
+                    outList += buildJsonObject {
+                        put("fileId", r.ref)
+                        put("ref", r.ref)
+                        put("displayName", info.displayName)
+                        put("extension", info.extension)
+                        put("sizeBytes", info.sizeBytes)
+                        put("sizeText", formatSize(info.sizeBytes))
+                        put("detectedFormat", detected.format.name)
+                        put("detectedLabel", detected.format.label)
+                        put("detectedByContentHeader", detected.byContent)
+                        put("recommendedPresetIds", buildJsonArray { recommended.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.id)) } })
+                        put("compatiblePresetCount", compatible.size)
+                        put("compatiblePresets", buildJsonArray {
+                            compatible.take(70).forEach { p ->
+                                add(kotlinx.serialization.json.JsonPrimitive("${p.id}（${p.shortName}·${p.label}）"))
+                            }
+                        })
+                    }
                 }
             }
+            outList
         }
         return buildJsonObject {
             put("ok", true)
             put("files", buildJsonArray { fileObjects.forEach { add(it) } })
-            if (missingIds.isNotEmpty()) {
-                put("missingFileIds", buildJsonArray { missingIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
+            if (badResolved.isNotEmpty()) {
+                put("unresolvedRefs", buildJsonArray {
+                    badResolved.forEach { b ->
+                        add(buildJsonObject { put("ref", b.ref); put("reason", b.error ?: "") })
+                    }
+                })
             }
-            put("hint", "compatiblePresets 已列出全部兼容预设（id（短名·中文名））。需要确认质量/码率等参数或多文件合一规则时，用 get_preset_schema 批量查这些 id 的 optionsNotes 与 multiFileBehavior。")
+            put("hint", "compatiblePresets 已列出全部兼容预设（id（短名·中文名））。在 submit_conversion_jobs 的 fileIds 里可以直接复用这里传入的 ref（f1、taskId 或 taskId:序号）。需要确认质量/码率或多文件规则时，用 get_preset_schema 批量查。")
         }.toString()
     }
 
     override suspend fun detectSourceFormat(fileId: String): SourceFormat? {
         val entry = sessionFiles().firstOrNull { it.fileId == fileId } ?: return null
-        return withContext(Dispatchers.IO) {
-            InputInspector.inspectCached(appContext, entry.input).format
-        }
+        return detectInputFormat(entry.input, fileId)
     }
+
+    override suspend fun resolveInputRefs(refs: List<String>): List<com.yule.morph.agent.core.ResolvedInputRef> =
+        com.yule.morph.agent.core.ChainedInputResolver.resolve(refs, sessionFiles(), TaskQueueRepository.tasks.value)
+
+    override suspend fun detectInputFormat(input: com.yule.morph.job.InputFileInfo, refKey: String): SourceFormat? =
+        withContext(Dispatchers.IO) {
+            InputInspector.inspectCached(appContext, input).format
+        }
 
     override fun findTasksByIds(taskIds: List<String>): List<ConversionTask> {
         val set = taskIds.toSet()
@@ -137,7 +151,7 @@ class AndroidAgentToolEnv(
             put("enqueuedCount", tasks.size)
             put("taskIds", buildJsonArray { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
             put("appliedTasks", JsonArray(tasks.map { TaskToolSupport.statusJson(it) }))
-            put("message", "任务已进入后台队列。appliedTasks 里的 appliedOptions 是本次实际生效的默认/指定参数，向用户汇报参数时请以此为准。请接着调用 await_tasks 等待完成并获取产物与体积变化。")
+            put("message", "任务已进入后台队列。appliedTasks 里的 appliedOptions 是本次实际生效的默认/指定参数。请接着调用 await_tasks 等待完成；任务成功后的 taskIds 可直接作为下一阶段 submit_conversion_jobs 的 fileIds 输入做链式处理。")
         }.toString()
         return EnvSubmitResult(
             payloadJson = payload,

@@ -26,7 +26,8 @@ enum class OutputCategory(val label: String) {
 data class SavedOutput(
     val uri: String,
     val displayPath: String,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val allOutputs: List<SavedOutput> = emptyList()
 )
 
 object OutputCommitter {

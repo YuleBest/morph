@@ -29,7 +29,6 @@ class AgentPlanValidator(private val env: AgentToolEnv) {
         val adjustments = mutableListOf<String>()
         val tasks = mutableListOf<ConversionTask>()
         val summaryLines = mutableListOf<String>()
-        val sessionMap = env.sessionFiles().associateBy { it.fileId }
 
         if (jobs.isEmpty()) {
             errors += "没有需要执行的任务项（jobs 不能为空）"
@@ -74,20 +73,28 @@ class AgentPlanValidator(private val env: AgentToolEnv) {
                 errors += "预设 $presetId 未指定输入文件 fileIds"
             }
 
-            val inputs = mutableListOf<InputFileInfo>()
-            val reportedIncompatible = mutableSetOf<String>()
+            val resolvedRefs = if (distinctIds.isNotEmpty()) env.resolveInputRefs(distinctIds).associateBy { it.ref } else emptyMap()
+            val expandedInputs = mutableListOf<InputFileInfo>()
             for (id in distinctIds) {
-                val entry = sessionMap[id]
-                if (entry == null) {
-                    errors += "文件编号 $id 不在当前会话附件中，请先让用户附加文件或检查编号"
-                    continue
+                val r = resolvedRefs[id]
+                if (r == null || r.error != null) {
+                    errors += (r?.error ?: "文件编号 $id 不在当前会话附件中，也不是可识别的已完成任务产物引用")
+                } else {
+                    expandedInputs += r.inputs
                 }
-                val info = entry.input
-                inputs += info
-                val detected = env.detectSourceFormat(id)
+            }
+            val dedupedInputs = expandedInputs.distinctBy { it.uri }
+            if (dedupedInputs.size != expandedInputs.size) {
+                adjustments += "已去除同一组内重复指向同一产物的引用"
+            }
+            val inputs = dedupedInputs
+
+            val reportedIncompatible = mutableSetOf<String>()
+            for ((infoIdx, info) in inputs.withIndex()) {
+                val detected = env.detectInputFormat(info, distinctIds.getOrElse(infoIdx) { info.displayName })
                     ?: SourceFormat.forExtension(info.extension)
                     ?: SourceFormat.UNKNOWN
-                if (!TargetCatalog.isCompatible(preset, detected) && reportedIncompatible.add(id)) {
+                if (!TargetCatalog.isCompatible(preset, detected) && reportedIncompatible.add(info.uri)) {
                     val alternatives = TargetCatalog.compatibleTargets(detected).take(8)
                     val altText = if (alternatives.isEmpty()) {
                         "无直接兼容预设，可先解压或转换中间格式"
