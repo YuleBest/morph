@@ -100,7 +100,7 @@ import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.job.formatFilterTag
-import com.yule.morph.ui.components.MarkdownText
+import com.yule.morph.ui.components.StreamingMarkdownAnswer
 import com.yule.morph.ui.components.MaterialPageScaffold
 import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
@@ -108,8 +108,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -466,43 +464,41 @@ fun AgentChatScreen(
                     onOpenTasks = onOpenTasks,
                     modifier = bottomSpacerMod
                 )
-                is ChatRow.DraftText -> {
-                    Box(
-                        modifier = Modifier
-                            .then(bottomSpacerMod)
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 6.dp)
-                    ) {
-                        SmoothTypewriterText(text = liveDraftText, rowKey = row.key)
-                    }
-                }
-                is ChatRow.FinalAnswer -> {
+                is ChatRow.Answer -> {
                     Column(
                         modifier = Modifier
                             .then(bottomSpacerMod)
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 6.dp)
                     ) {
-                        // Bubble-less markdown answer directly on page background
-                        MarkdownText(text = row.text, textColor = MaterialTheme.colorScheme.onSurface)
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                            TextButton(
-                                onClick = {
-                                    clipboard.setText(AnnotatedString(row.text))
-                                    toast("已复制回复")
-                                },
-                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
-                            ) {
-                                Text("复制回复", style = MaterialTheme.typography.labelSmall)
-                            }
-                            row.usage?.let { u ->
-                                if (u.promptTokens > 0 || u.completionTokens > 0) {
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                        // Unified streaming Markdown composable: identical key & instance from first token to commit
+                        StreamingMarkdownAnswer(
+                            turnKey = row.turnKey,
+                            finalText = row.finalText,
+                            liveTargetText = if (row.isLive) liveDraftText else row.finalText,
+                            isLive = row.isLive,
+                            textColor = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (!row.isLive && row.finalText.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(row.finalText))
+                                        toast("已复制回复")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                                ) {
+                                    Text("复制回复", style = MaterialTheme.typography.labelSmall)
+                                }
+                                row.usage?.let { u ->
+                                    if (u.promptTokens > 0 || u.completionTokens > 0) {
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -612,32 +608,6 @@ private fun SuggestionCard(title: String, prompt: String, tip: String, onClick: 
 }
 
 @Composable
-private fun SmoothTypewriterText(text: String, rowKey: String) {
-    var shown by remember(rowKey) { mutableStateOf("") }
-    val targetState = rememberUpdatedState(text)
-    LaunchedEffect(rowKey) {
-        while (isActive) {
-            val full = targetState.value
-            if (full.isEmpty()) {
-                if (shown.isNotEmpty()) shown = ""
-                delay(45)
-            } else if (!full.startsWith(shown) || shown.length < full.length) {
-                val startLen = if (full.startsWith(shown)) shown.length else 0
-                val remaining = full.length - startLen
-                val step = (remaining / 6).coerceAtLeast(1)
-                var end = (startLen + step).coerceAtMost(full.length)
-                if (end < full.length && full[end - 1].isHighSurrogate()) end = (end - 1).coerceAtLeast(startLen)
-                shown = full.substring(0, end)
-                delay(22)
-            } else {
-                delay(40)
-            }
-        }
-    }
-    Text(shown, style = MaterialTheme.typography.bodyLarge)
-}
-
-@Composable
 private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, com.yule.morph.agent.core.SessionFileEntry>, onBubbleHeight: (Int) -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -708,8 +678,8 @@ private fun ProcessRow(
 
     val hasPending = allTools.any { it.isPendingUserAction() }
 
-    var userToggled by remember(group.id) { mutableStateOf(false) }
-    var expanded by remember(group.id, defaultExpandedPref) { mutableStateOf(defaultExpandedPref) }
+    var userToggled by remember(row.turnKey) { mutableStateOf(false) }
+    var expanded by remember(row.turnKey, defaultExpandedPref) { mutableStateOf(defaultExpandedPref) }
     LaunchedEffect(defaultExpandedPref) {
         if (!userToggled) expanded = defaultExpandedPref
     }

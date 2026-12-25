@@ -22,20 +22,17 @@ sealed interface ChatRow {
         override val key: String get() = "user_${message.id}"
     }
 
-    data class Process(val group: ConversationGroup.AgentTurn, val isActiveTurn: Boolean) : ChatRow {
-        override val key: String get() = "process_${group.id}"
+    data class Process(val turnKey: String, val group: ConversationGroup.AgentTurn, val isActiveTurn: Boolean) : ChatRow {
+        override val key: String get() = "process_$turnKey"
     }
 
-    data class DraftText(val turnId: String) : ChatRow {
-        override val key: String get() = "draft_text_$turnId"
-    }
-
-    data class FinalAnswer(
-        val turnId: String,
-        val text: String,
+    data class Answer(
+        val turnKey: String,
+        val finalText: String,
+        val isLive: Boolean,
         val usage: TokenUsage?
     ) : ChatRow {
-        override val key: String get() = "final_$turnId"
+        override val key: String get() = "answer_$turnKey"
     }
 
     data class Delivery(val state: SessionDeliveryState) : ChatRow {
@@ -67,10 +64,15 @@ object ChatRowsBuilder {
             suggestionsData.indices.forEach { rows.add(ChatRow.Suggestion(it)) }
         }
 
+        var lastUserMsgId = "start"
         groups.forEachIndexed { index, group ->
             when (group) {
-                is ConversationGroup.User -> rows.add(ChatRow.UserMsg(group.message))
+                is ConversationGroup.User -> {
+                    lastUserMsgId = group.message.id
+                    rows.add(ChatRow.UserMsg(group.message))
+                }
                 is ConversationGroup.AgentTurn -> {
+                    val turnKey = "turn_$lastUserMsgId"
                     val isActiveTurn = isRunning && index == groups.lastIndex
                     val allTools = group.messages.flatMap { it.toolParts }
                     val hasPending = allTools.any { it.isPendingUserAction() }
@@ -90,13 +92,12 @@ object ChatRowsBuilder {
                         (isActiveTurn && (liveDraftReasoning.isNotBlank() || liveDraftText.isBlank())) ||
                         hasPending
 
-                    if (hasProcess) rows.add(ChatRow.Process(group, isActiveTurn))
-                    if (isActiveTurn && liveDraftText.isNotBlank()) {
-                        rows.add(ChatRow.DraftText(group.id))
-                    }
-                    if (finalText.isNotBlank()) {
-                        val usage = group.messages.lastOrNull { it.usage != null }?.usage
-                        rows.add(ChatRow.FinalAnswer(group.id, finalText, usage))
+                    if (hasProcess) rows.add(ChatRow.Process(turnKey, group, isActiveTurn))
+                    val liveText = liveDraftText
+                    val isLiveAnswer = isActiveTurn && liveText.isNotBlank()
+                    if (finalText.isNotBlank() || isLiveAnswer) {
+                        val usage = if (!isActiveTurn) group.messages.lastOrNull { it.usage != null }?.usage else null
+                        rows.add(ChatRow.Answer(turnKey = turnKey, finalText = finalText, isLive = isLiveAnswer, usage = usage))
                     }
                 }
             }

@@ -33,9 +33,9 @@ class ChatRowsBuilderTest {
         )
         assertTrue(rows[0] is ChatRow.UserMsg)
         assertTrue(rows[1] is ChatRow.Process)
-        assertTrue(rows[2] is ChatRow.FinalAnswer)
+        assertTrue(rows[2] is ChatRow.Answer)
         assertEquals(u2.id, (rows[3] as ChatRow.UserMsg).message.id)
-        assertEquals("我可以帮你", (rows[4] as ChatRow.FinalAnswer).text)
+        assertEquals("我可以帮你", (rows[4] as ChatRow.Answer).finalText)
         assertEquals(rows.size, rows.map { it.key }.toSet().size)
 
         val d = SessionDeliveryState(
@@ -49,6 +49,6 @@ class ChatRowsBuilderTest {
         val u3 = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("新问题")))
         val runningRows = ChatRowsBuilder.build(listOf(u2, a3, u3), true, false, emptyList(), d, false)
         assertTrue("Old delivery must not appear after new user prompt", runningRows.none { it is ChatRow.Delivery })
-        assertTrue("Streaming draft row should follow user", runningRows.last() is ChatRow.UserMsg || runningRows.last() is ChatRow.Process)
+        assertTrue(runningRows.last() is ChatRow.UserMsg || runningRows.last() is ChatRow.Process || runningRows.last() is ChatRow.Answer)
     }
 }
