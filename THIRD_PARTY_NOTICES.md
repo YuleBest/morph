@@ -33,3 +33,7 @@ Morph 应用自身代码依据根目录 `LICENSE`（MIT + NO CLAUDE License, `MI
 - **ZXing Core**（`com.google.zxing:core:3.5.3`，用于本地二维码生成与图片识码，纯 Java 无联网）：Apache License 2.0 — https://github.com/zxing/zxing
 - **OkHttp**（`com.squareup.okhttp3:okhttp:4.12.0`，用于可选 BYOK AI 助手连接用户自配的模型接口/模型目录拉取，以及换算页汇率查询（api.frankfurter.dev））及其传递依赖 **Okio**：Apache License 2.0 — https://square.github.io/okhttp/
 - **Multiplatform Markdown Renderer**（`com.mikepenz:multiplatform-markdown-renderer-m3:0.46.0`，用于 AI 助手聊天气泡的 Markdown 原生 Compose 渲染；默认不加载远程图片）及其 Markdown 解析依赖 **JetBrains Markdown**（`org.jetbrains:markdown`）：Apache License 2.0 — https://github.com/mikepenz/multiplatform-markdown-renderer · https://github.com/JetBrains/markdown
+
+## 在线数据接口归属
+
+- **OpenStreetMap Nominatim**（换算页「地址经纬度」功能与可选逆地理查询使用）：地图数据 © OpenStreetMap contributors，依据 **Open Database License (ODbL 1.0)** 提供（https://www.openstreetmap.org/copyright）。应用内结果卡片已展示归属说明。

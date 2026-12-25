@@ -99,8 +99,15 @@ private val UNIT_TABS = listOf(
 
 private val UNIT_HUB_GROUPS = listOf(
     "物理量换算" to listOf("length", "area", "volume", "weight", "temperature", "speed", "pressure", "power"),
-    "进制与时间" to listOf("base", "ts"),
-    "在线金融（需联网）" to listOf("fx")
+    "进制、时间与坐标" to listOf("base", "ts", "coord"),
+    "在线服务（需联网）" to listOf("fx", "geocode")
+)
+
+private val COORD_HUB_ENTRY = UnitHubEntry(
+    "coord", "经纬度坐标系", "°", "WGS84 / CGCS2000 / GCJ-02（火星）/ BD-09（百度）互转，纯本地离线"
+)
+private val GEOCODE_HUB_ENTRY = UnitHubEntry(
+    "geocode", "地址经纬度", "⌖", "OpenStreetMap 地址与经纬度互查 · 每秒限 1 次（需联网）"
 )
 
 private val FX_HUB_ENTRY = UnitHubEntry(
@@ -113,11 +120,12 @@ fun UnitsScreen(isActivePage: Boolean = true) {
     val clipboard = LocalClipboardManager.current
     val networkToolsVisible by AiSettingsRepository.networkToolsVisible.collectAsState()
     val visibleUnitTabs = remember(networkToolsVisible) {
-        if (networkToolsVisible) UNIT_TABS + FX_HUB_ENTRY else UNIT_TABS
+        if (networkToolsVisible) UNIT_TABS + COORD_HUB_ENTRY + FX_HUB_ENTRY + GEOCODE_HUB_ENTRY
+        else UNIT_TABS + COORD_HUB_ENTRY
     }
     var selectedCatId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(networkToolsVisible) {
-        if (!networkToolsVisible && selectedCatId == "fx") selectedCatId = null
+        if (!networkToolsVisible && (selectedCatId == "fx" || selectedCatId == "geocode")) selectedCatId = null
     }
     var inputText by rememberSaveable { mutableStateOf("1") }
 
@@ -165,7 +173,7 @@ fun UnitsScreen(isActivePage: Boolean = true) {
         label = "unitsPageTransition"
     ) { currentCatId ->
         if (currentCatId == null) {
-            MaterialPageScaffold(title = "换算", subtitle = if (networkToolsVisible) "单位换算 · 进制 · 时间戳 · 汇率" else "单位换算 · 进制 · 时间戳") {
+            MaterialPageScaffold(title = "换算", subtitle = if (networkToolsVisible) "单位换算 · 坐标 · 汇率 · 地址" else "单位换算 · 坐标 · 进制 · 时间戳") {
                 UNIT_HUB_GROUPS.forEach { (groupTitle, ids) ->
                     val entries = ids.mapNotNull { id -> visibleUnitTabs.firstOrNull { it.id == id } }
                     if (entries.isEmpty()) return@forEach
@@ -271,6 +279,8 @@ fun UnitsScreen(isActivePage: Boolean = true) {
                         onCopy = copyText
                     )
                     "fx" -> item(key = "fx_exchange_panel") { FxExchangePanel() }
+                    "coord" -> item(key = "geo_coord_panel") { GeoCoordPanel() }
+                    "geocode" -> item(key = "geo_address_panel") { GeoAddressPanel() }
                     "ts" -> m3TimestampPanel(
                         input = tsInput,
                         onInputChange = { tsInput = it },
