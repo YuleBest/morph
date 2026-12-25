@@ -131,7 +131,7 @@ class AgentVerifyAndDeliverTest {
         val delivery = findLatestDelivery(listOf(msg))
         assertNotNull(delivery)
         assertEquals(2, delivery!!.items.size)
-        assertEquals("已转好", delivery.note)
+        assertEquals("两张图已转好", delivery.note)
         assertEquals(ok1.id, delivery.items[0].refId)
         assertTrue(delivery.items[0].uri.startsWith("content://"))
 

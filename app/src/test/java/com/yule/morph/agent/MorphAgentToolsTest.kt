@@ -119,7 +119,8 @@ class MorphAgentToolsTest {
             setOf(
                 "inspect_files", "get_preset_schema", "search_presets", "unit_convert",
                 "convert_base", "convert_timestamp", "validate_plan", "submit_conversion_jobs",
-                "await_tasks", "ask_user"
+                "await_tasks", "ask_user",
+                "calculate", "deliver_files", "get_task_status", "cancel_tasks"
             ),
             list.map { it.name }.toSet()
         )

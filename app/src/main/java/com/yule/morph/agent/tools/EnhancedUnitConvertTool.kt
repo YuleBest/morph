@@ -146,7 +146,7 @@ class EnhancedUnitConvertTool : AgentTool {
                 if (suggestions.isNotEmpty()) append(suggestions.joinToString(" ") + " ")
                 append("该分类全部合法单位 id：$validText")
             }
-            return errorOut("UNIT_ID_INVALID", msg)
+            return errorOut("UNIT_ERROR", msg)
         }
 
         val formatted = UnitConverter.formatDecimal(result, 12)
