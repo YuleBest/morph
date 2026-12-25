@@ -241,6 +241,12 @@ private fun MainTabsScaffold(
         }
     }
 
+    // Unified Agent entry behavior: Home card & Settings button switch to bottom Agent tab when visible.
+    // Fallback to full-screen secondary route only when user disabled the bottom Agent tab.
+    val openAgentEntry: () -> Unit = {
+        if (showAgentTab) selectTab(MorphTab.AGENT) else onOpenAgent()
+    }
+
     // External selection or visible-tab list change (e.g. toggling Agent tab off while on it).
     LaunchedEffect(tabs, selectedTabIndex) {
         val target = MorphTab.entries.getOrNull(selectedTabIndex) ?: MorphTab.CONVERT
@@ -287,7 +293,7 @@ private fun MainTabsScaffold(
                     MorphTab.CONVERT -> HomeScreen(
                         onNavigateToConvert = onNavigateToConvert,
                         onShowMessage = onShowMessage,
-                        onOpenAgent = onOpenAgent
+                        onOpenAgent = openAgentEntry
                     )
                     MorphTab.UNIT -> UnitsScreen(isActivePage = pagerState.currentPage == page)
                     MorphTab.AGENT -> AgentChatScreen(
@@ -301,7 +307,7 @@ private fun MainTabsScaffold(
                         isActivePage = pagerState.currentPage == page,
                         requestedSection = settingsSectionRequest,
                         onRequestedSectionConsumed = onSettingsSectionConsumed,
-                        onOpenAgent = onOpenAgent
+                        onOpenAgent = openAgentEntry
                     )
                 }
             }
