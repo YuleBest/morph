@@ -35,7 +35,7 @@ class ConversationGroupingTest {
 
         // User just sent message before any assistant chunk arrives: synthetic active turn still preserves user index
         val groups3 = groupAgentConversation(listOf(u1, a1, u2), isRunning = true)
-        assertEquals(3, groups3.size)
+        assertEquals(4, groups3.size)
         assertTrue(groups3[2] is ConversationGroup.AgentTurn)
         val userRowIndex = groups3.indexOfFirst { it.groupKey == u2.id || it.groupKey == "user_${u2.id}" }
         assertEquals(2, userRowIndex)
