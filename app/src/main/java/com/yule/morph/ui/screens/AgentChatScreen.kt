@@ -286,7 +286,7 @@ fun AgentChatScreen(
                     OutlinedTextField(
                         value = composerText,
                         onValueChange = { composerText = it },
-                        placeholder = { Text(if (configured) "描述你想完成的转换或换算…" else "请先点右上角「设置」配置 API Key…") },
+                        placeholder = { Text(if (configured) "让 Morph Agent 帮你" else "请先点右上角「设置」配置 API Key…") },
                         maxLines = 4,
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier.weight(1f)
