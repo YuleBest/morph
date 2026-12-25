@@ -3,6 +3,7 @@ package com.yule.morph.conversion
 import com.yule.morph.job.PresetOptionsSpec
 import java.io.File
 import java.nio.charset.StandardCharsets
+import kotlinx.serialization.json.put
 import java.util.zip.ZipFile as JdkZipFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,7 +82,7 @@ class EncryptedZipTest {
         val packZipPreset = TargetCatalog.byId("pack_zip")!!
         val res = PresetOptionsSpec.validate(
             packZipPreset,
-            kotlinx.serialization.json.buildJsonObject { kotlinx.serialization.json.put("password", "abc123") }
+            kotlinx.serialization.json.buildJsonObject { put("password", "abc123") }
         )
         assertEquals("abc123", res.options.archivePassword)
         assertTrue(res.errors.isEmpty())
@@ -89,7 +90,7 @@ class EncryptedZipTest {
         val pack7z = TargetCatalog.byId("pack_7z")!!
         val bad7z = PresetOptionsSpec.validate(
             pack7z,
-            kotlinx.serialization.json.buildJsonObject { kotlinx.serialization.json.put("archivePassword", "abc123") }
+            kotlinx.serialization.json.buildJsonObject { put("archivePassword", "abc123") }
         )
         assertTrue(bad7z.errors.any { it.contains("pack_zip") })
     }
