@@ -81,7 +81,8 @@ data class ChatMessage(
     val isInternal: Boolean = false, // internal reminders shown to model, hidden in chat UI
     val createdAt: Long = System.currentTimeMillis(),
     val usage: TokenUsage? = null,
-    val stopReasonLabel: String = ""
+    val stopReasonLabel: String = "",
+    val contextNote: String? = null // model-only context (e.g. time-gap hint), never shown in user bubble
 ) {
     val textContent: String
         get() = parts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }.trim()

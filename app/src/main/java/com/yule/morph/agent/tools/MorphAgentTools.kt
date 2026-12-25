@@ -33,6 +33,7 @@ fun createMorphAgentTools(autoApproveProvider: () -> Boolean = { false }): List<
     CalculateTool(),
     DeliverFilesTool(),
     RenameDeliveredFileTool(),
+    GetCurrentTimeTool(),
     GetTaskStatusTool(),
     CancelTasksTool()
 )

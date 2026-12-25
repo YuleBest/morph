@@ -27,6 +27,10 @@ object OpenAiMessageProjector {
                             if (isNotEmpty()) append("\n\n")
                             append("[用户附加文件列表]\n").append(fileLines.joinToString("\n"))
                         }
+                        if (!msg.contextNote.isNullOrBlank()) {
+                            if (isNotEmpty()) append("\n\n")
+                            append("[系统时间提示] ").append(msg.contextNote)
+                        }
                     }.trim()
                     if (content.isNotEmpty()) {
                         add(buildJsonObject {

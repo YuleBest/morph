@@ -1343,6 +1343,7 @@ private fun ToolPartCard(
         "calculate" -> "算术验算"
         "deliver_files" -> "交付文件标记"
         "rename_delivered_file" -> "重命名交付文件"
+        "get_current_time" -> "获取当前时间"
         "get_task_status" -> "查询任务状态"
         "cancel_tasks" -> "取消转换任务"
         "convert_base" -> "进制换算"

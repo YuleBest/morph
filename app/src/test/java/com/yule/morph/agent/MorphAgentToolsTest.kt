@@ -113,14 +113,14 @@ class MorphAgentToolsTest {
     @Test
     fun allToolsHaveUniqueNamesAndObjectSchemas() {
         val list = createMorphAgentTools()
-        assertEquals(15, list.size)
-        assertEquals(15, list.map { it.name }.toSet().size)
+        assertEquals(16, list.size)
+        assertEquals(16, list.map { it.name }.toSet().size)
         assertEquals(
             setOf(
                 "inspect_files", "get_preset_schema", "search_presets", "unit_convert",
                 "convert_base", "convert_timestamp", "validate_plan", "submit_conversion_jobs",
                 "await_tasks", "ask_user",
-                "calculate", "deliver_files", "get_task_status", "cancel_tasks", "rename_delivered_file"
+                "calculate", "deliver_files", "get_task_status", "cancel_tasks", "rename_delivered_file", "get_current_time"
             ),
             list.map { it.name }.toSet()
         )

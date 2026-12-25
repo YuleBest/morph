@@ -66,7 +66,8 @@ object AiSettingsRepository {
         "deliver_files" to "交付文件到托盘",
         "get_task_status" to "查询任务状态",
         "cancel_tasks" to "取消后台任务",
-        "rename_delivered_file" to "重命名交付文件"
+        "rename_delivered_file" to "重命名交付文件",
+        "get_current_time" to "获取当前时间"
     )
 
     private val json = Json { ignoreUnknownKeys = true }

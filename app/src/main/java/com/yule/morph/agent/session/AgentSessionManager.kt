@@ -219,10 +219,16 @@ class AgentSessionManager private constructor(private val appContext: Context) {
         }
 
         val addedFiles = registerFiles(rt, attachments)
+        val lastTurnCreatedAt = rt.data.messages.lastOrNull { !it.isInternal }?.createdAt
+        val gapNote = com.yule.morph.agent.core.ContextTimeNote.computeGapNote(
+            previousCreatedAtMs = lastTurnCreatedAt,
+            nowMs = System.currentTimeMillis()
+        )
         val userMsg = ChatMessage(
             role = MessageRole.USER,
             parts = listOf(ChatPart.Text(text.ifBlank { "请处理我附加的这些文件" })),
-            attachedFileIds = addedFiles.map { it.fileId }
+            attachedFileIds = addedFiles.map { it.fileId },
+            contextNote = gapNote
         )
         rt.data = rt.data.copy(messages = rt.data.messages + userMsg)
         rt.state.update { it.copy(data = rt.data) }
