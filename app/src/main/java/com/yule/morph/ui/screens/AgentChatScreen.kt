@@ -95,7 +95,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Check
@@ -859,7 +859,7 @@ fun AgentChatScreen(
                     }
                 )
                 AttachmentSourceRow(
-                    icon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null) },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null) },
                     title = "选文件",
                     subtitle = "从设备或网盘选择任意格式文件",
                     onClick = {

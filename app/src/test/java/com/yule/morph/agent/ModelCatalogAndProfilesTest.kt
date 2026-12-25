@@ -56,7 +56,7 @@ class ModelCatalogAndProfilesTest {
             }}}
         """.trimIndent()
         val mdMap = ModelCatalogParser.parseModelsDevCatalog(md, listOf("deepseek"))
-        val enriched = ModelCatalogParser.enrich(FetchedModel("deepseek/deepseek-chat"), ModelCatalogParser.metadataFor("deepseek/deepseek-chat", mdMap))
+        val enriched = ModelCatalogParser.enrich(orList[0], ModelCatalogParser.metadataFor("deepseek/deepseek-chat", mdMap))
         // Bare suffix match finds deepseek-chat from models.dev without overwriting non-zero fields.
         assertEquals(64_000, enriched.contextWindow)
         assertEquals(8_192, enriched.maxOutputTokens)
