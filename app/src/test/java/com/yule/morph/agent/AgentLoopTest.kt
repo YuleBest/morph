@@ -6,6 +6,7 @@ import com.yule.morph.agent.core.AgentLoopConfig
 import com.yule.morph.agent.core.AgentLoopEvent
 import com.yule.morph.agent.core.AgentModelConfig
 import com.yule.morph.agent.core.AgentRunController
+import com.yule.morph.agent.core.isToolBatchSettled
 import com.yule.morph.agent.core.AgentRunStatus
 import com.yule.morph.agent.core.AgentTool
 import com.yule.morph.agent.core.AgentToolCall
