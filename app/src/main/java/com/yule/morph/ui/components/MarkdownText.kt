@@ -149,6 +149,7 @@ private fun morphTypography(textColor: Color): MarkdownTypography = markdownTypo
     )
 )
 
+@Composable
 private fun morphPadding(): MarkdownPadding = markdownPadding(
     block = 3.dp,
     list = 4.dp,
