@@ -38,6 +38,24 @@ class OkHttpHttpTransport(
         runController: AgentRunController,
         connectTimeoutMs: Int,
         readTimeoutMs: Int
+    ): HttpTextStream = openRequest(url, headers, body, runController, connectTimeoutMs, readTimeoutMs, isGet = false)
+
+    override suspend fun openGet(
+        url: String,
+        headers: Map<String, String>,
+        runController: AgentRunController,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int
+    ): HttpTextStream = openRequest(url, headers, null, runController, connectTimeoutMs, readTimeoutMs, isGet = true)
+
+    private suspend fun openRequest(
+        url: String,
+        headers: Map<String, String>,
+        body: String?,
+        runController: AgentRunController,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        isGet: Boolean
     ): HttpTextStream = withContext(Dispatchers.IO) {
         runController.throwIfCancelled()
         if (isNetworkDisabled()) {
@@ -53,9 +71,11 @@ class OkHttpHttpTransport(
             .build()
         val reqBuilder = Request.Builder().url(url)
         headers.forEach { (k, v) -> reqBuilder.header(k, v) }
-        val request = reqBuilder
-            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
+        val request = if (isGet) {
+            reqBuilder.get().build()
+        } else {
+            reqBuilder.post((body.orEmpty()).toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        }
         val call = client.newCall(request)
         var stream: OkHttpTextStream? = null
         val unregister = runController.registerResource { call.cancel() }

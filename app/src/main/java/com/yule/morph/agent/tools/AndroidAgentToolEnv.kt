@@ -1,14 +1,19 @@
 package com.yule.morph.agent.tools
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import java.io.File
 import androidx.core.content.ContextCompat
 import com.yule.morph.agent.core.AgentToolEnv
+import com.yule.morph.agent.core.RenameFileResult
 import com.yule.morph.agent.core.EnvAwaitResult
 import com.yule.morph.agent.core.EnvSubmitResult
 import com.yule.morph.agent.core.SessionFileEntry
@@ -20,6 +25,7 @@ import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.InputInspector
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
+import com.yule.morph.job.OutputFileHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -112,6 +118,177 @@ class AndroidAgentToolEnv(
                 })
             }
         }
+    }
+
+
+    override suspend fun renameDeliveredFile(ref: String, newName: String): RenameFileResult = withContext(Dispatchers.IO) {
+        val cleanRef = ref.trim()
+        if (cleanRef.isEmpty()) return@withContext RenameFileResult(false, code = "INVALID_REF", message = "ref 不能为空")
+
+        // Locate target task & entry via OutputFileHelper (supports taskId, taskId:index, or uri).
+        var matchedTaskId: String? = null
+        var targetUri: String? = null
+        var fallbackName = ""
+        var oldDisplayPath = ""
+
+        val colonIdx = cleanRef.lastIndexOf(':')
+        if (colonIdx > 0) {
+            val maybeTaskId = cleanRef.substring(0, colonIdx)
+            val indexOne = cleanRef.substring(colonIdx + 1).toIntOrNull()
+            if (indexOne != null && indexOne >= 1) {
+                val t = TaskQueueRepository.tasks.value.firstOrNull { it.id == maybeTaskId }
+                if (t != null) {
+                    val entries = OutputFileHelper.taskOutputEntries(t)
+                    val entry = entries.getOrNull(indexOne - 1)
+                    if (entry != null) {
+                        matchedTaskId = t.id
+                        targetUri = entry.uri
+                        fallbackName = entry.name
+                        oldDisplayPath = entry.displayPath
+                    }
+                }
+            }
+        }
+        if (targetUri == null) {
+            val tasks = TaskQueueRepository.tasks.value
+            for (t in tasks) {
+                val entries = OutputFileHelper.taskOutputEntries(t)
+                val byUri = entries.indexOfFirst { it.uri == cleanRef }
+                if (byUri >= 0) {
+                    matchedTaskId = t.id
+                    targetUri = entries[byUri].uri
+                    fallbackName = entries[byUri].name
+                    oldDisplayPath = entries[byUri].displayPath
+                    break
+                }
+                if (t.id == cleanRef) {
+                    val first = entries.firstOrNull()
+                    if (first != null) {
+                        matchedTaskId = t.id
+                        targetUri = first.uri
+                        fallbackName = first.name
+                        oldDisplayPath = first.displayPath
+                        break
+                    }
+                }
+            }
+        }
+        if (targetUri == null) {
+            return@withContext RenameFileResult(
+                ok = false,
+                code = "FILE_NOT_FOUND",
+                message = "未在任务产物中找到 ref=$cleanRef 对应的文件；请使用 deliver_files 返回的 uri 或成功任务的 taskId"
+            )
+        }
+
+        val oldUri = targetUri
+        val uri = Uri.parse(oldUri)
+        val queriedName = queryRealDisplayName(oldUri)
+        val oldName = (queriedName?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank {
+            uri.lastPathSegment?.substringAfterLast('/') ?: oldDisplayPath.substringAfterLast('/')
+        }).ifBlank { "file" }
+        val oldExt = oldName.substringAfterLast('.', "").takeIf { oldName.contains('.') && oldName.lastIndexOf('.') > 0 } ?: ""
+
+        val rawClean = newName.replace('/', '_').replace('\\', '_').trim()
+            .replace(Regex("""[<>:"|?*\x00-\x1F]"""), "_")
+            .trim('.', ' ')
+        if (rawClean.isBlank()) {
+            return@withContext RenameFileResult(ok = false, oldName = oldName, code = "INVALID_NAME", message = "文件名无效，不能全为空或点号")
+        }
+        val userExt = rawClean.substringAfterLast('.', "")
+        val baseOnly = if ('.' in rawClean && userExt.length in 1..10 && rawClean.lastIndexOf('.') > 0) {
+            rawClean.substringBeforeLast('.')
+        } else rawClean
+        val desiredName = if (oldExt.isNotBlank()) "$baseOnly.$oldExt" else rawClean
+
+        try {
+            when (uri.scheme) {
+                "file" -> {
+                    val oldFile = File(uri.path ?: oldUri.removePrefix("file://"))
+                    if (!oldFile.exists()) return@withContext RenameFileResult(false, oldName = oldName, code = "FILE_MISSING", message = "磁盘上找不到原文件")
+                    val parentDir = oldFile.parentFile ?: return@withContext RenameFileResult(false, oldName = oldName, code = "NO_PARENT", message = "无法定位所在目录")
+                    val finalFile = uniqueSiblingFile(parentDir, desiredName, oldExt)
+                    if (!oldFile.renameTo(finalFile)) {
+                        return@withContext RenameFileResult(false, oldName = oldName, code = "RENAME_IO_FAILED", message = "文件系统拒绝重命名（可能目录不可写）")
+                    }
+                    val newUriStr = android.net.Uri.fromFile(finalFile).toString()
+                    val newPath = oldDisplayPath.substringBeforeLast('/', "").let { dir -> if (dir.isBlank()) finalFile.name else "$dir/${finalFile.name}" }
+                    syncTaskRename(matchedTaskId, oldUri, newUriStr, finalFile.name, newPath, newBaseNameOf(finalFile.name), finalFile.length())
+                    return@withContext RenameFileResult(
+                        ok = true, oldName = oldName, newName = finalFile.name, oldUri = oldUri,
+                        newUri = newUriStr, taskId = matchedTaskId, sizeBytes = finalFile.length()
+                    )
+                }
+                "content" -> {
+                    val resolver = appContext.contentResolver
+                    var actualUri = uri
+                    var finalName = desiredName
+                    if (DocumentsContract.isDocumentUri(appContext, uri)) {
+                        val renamed = DocumentsContract.renameDocument(resolver, uri, desiredName)
+                        if (renamed != null) {
+                            actualUri = renamed
+                            finalName = queryRealDisplayName(renamed.toString()) ?: desiredName
+                        } else {
+                            return@withContext RenameFileResult(false, oldName = oldName, code = "DOC_RENAME_REJECTED", message = "文件提供方不支持重命名该文档")
+                        }
+                    } else {
+                        val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, desiredName) }
+                        val rows = resolver.update(uri, values, null, null)
+                        val after = queryRealDisplayName(oldUri)
+                        if (after != desiredName && after != null) {
+                            finalName = after
+                        } else if (rows <= 0 || after != desiredName) {
+                            return@withContext RenameFileResult(false, oldName = oldName, code = "MEDIA_RENAME_REJECTED", message = "媒体库未接受新文件名，可能是系统权限或厂商限制")
+                        }
+                        finalName = after ?: desiredName
+                    }
+                    val newUriStr = actualUri.toString()
+                    val newPath = oldDisplayPath.substringBeforeLast('/', "").let { dir -> if (dir.isBlank()) finalName else "$dir/$finalName" }
+                    val newSize = querySizeBytes(newUriStr)
+                    syncTaskRename(matchedTaskId, oldUri, newUriStr, finalName, newPath, newBaseNameOf(finalName), newSize)
+                    return@withContext RenameFileResult(
+                        ok = true, oldName = oldName, newName = finalName, oldUri = oldUri,
+                        newUri = newUriStr, taskId = matchedTaskId, sizeBytes = newSize
+                    )
+                }
+                else -> return@withContext RenameFileResult(false, oldName = oldName, code = "UNSUPPORTED_SCHEME", message = "不支持的文件 URI 协议：${uri.scheme}")
+            }
+        } catch (e: Exception) {
+            return@withContext RenameFileResult(false, oldName = oldName, code = "RENAME_ERROR", message = e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun uniqueSiblingFile(dir: File, desiredName: String, ext: String): File {
+        val first = File(dir, desiredName)
+        if (!first.exists()) return first
+        val base = if (ext.isNotBlank()) desiredName.removeSuffix(".$ext") else desiredName
+        var i = 2
+        while (i < 1000) {
+            val cand = File(dir, "$base ($i)${if (ext.isNotBlank()) ".$ext" else ""}")
+            if (!cand.exists()) return cand
+            i++
+        }
+        return File(dir, "$base (${System.currentTimeMillis()})")
+    }
+
+    private fun newBaseNameOf(name: String): String =
+        if ('.' in name) name.substringBeforeLast('.') else name
+
+    private fun syncTaskRename(taskId: String?, oldUri: String, newUri: String, newName: String, newDisplayPath: String, newBase: String, size: Long) {
+        if (taskId == null) return
+        runCatching {
+            TaskQueueRepository.updateTaskOutputAfterRename(taskId, oldUri, newUri, newName, newDisplayPath, newBase, size)
+        }
+    }
+
+    private fun querySizeBytes(uriStr: String): Long {
+        val u = Uri.parse(uriStr)
+        if (u.scheme != "content") return runCatching { File(u.path ?: uriStr.removePrefix("file://")).length() }.getOrDefault(-1L)
+        return runCatching {
+            appContext.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
     }
 
     private fun queryRealDisplayName(uriStr: String): String? {

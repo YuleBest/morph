@@ -28,6 +28,21 @@ data class EnvAwaitResult(
     val summary: String
 )
 
+/** Fine-grained per-tool permission policy configured by the user. */
+enum class ToolPermissionMode { ALLOW, ASK, DENY }
+
+data class RenameFileResult(
+    val ok: Boolean,
+    val oldName: String = "",
+    val newName: String = "",
+    val oldUri: String = "",
+    val newUri: String = "",
+    val taskId: String? = null,
+    val sizeBytes: Long = -1L,
+    val code: String = "",
+    val message: String = ""
+)
+
 /**
  * Bridge from pure/JVM tool logic to Android file inspection, conversion queue and task progress.
  */
@@ -46,12 +61,20 @@ interface AgentToolEnv {
     fun cancelTasks(taskIds: List<String>) = Unit
     suspend fun submitJobs(tasks: List<ConversionTask>, humanSummary: String): EnvSubmitResult
     suspend fun awaitTasks(taskIds: List<String>, timeoutMs: Long): EnvAwaitResult
+
+    /** Renames a generated task output file on disk / MediaStore and updates task records. */
+    suspend fun renameDeliveredFile(ref: String, newName: String): RenameFileResult = RenameFileResult(
+        ok = false,
+        code = "UNSUPPORTED",
+        message = "当前环境不支持重命名交付文件"
+    )
 }
 
 interface AgentTool {
     val name: String
     val description: String
     val systemPromptHint: String get() = ""
+    val alwaysRequiresUserInteraction: Boolean get() = false
 
     fun parametersSchema(): JsonObject
     fun spec(): ToolSpec = ToolSpec(name = name, description = description, parameters = parametersSchema().toString())

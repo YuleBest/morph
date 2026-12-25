@@ -45,9 +45,25 @@ object OpenAiRequestBuilder {
                 put("tools", buildTools(request.tools))
             }
             put("stream", JsonPrimitive(stream))
-            request.maxTokens?.let { put("max_tokens", JsonPrimitive(it)) }
+            request.maxTokens?.takeIf { it > 0 }?.let { tokens ->
+                put(maxTokensFieldName(request.model), JsonPrimitive(tokens))
+            }
+            val effort = request.reasoningEffort?.trim().orEmpty()
+            if (effort.isNotEmpty() && effort != "default") {
+                put("reasoning_effort", JsonPrimitive(effort))
+            }
         }
         return json.encodeToString(JsonElement.serializer(), root)
+    }
+
+    /** OpenAI o-series / gpt-5 families expect max_completion_tokens; compatible gateways commonly use max_tokens. */
+    fun maxTokensFieldName(model: String): String {
+        val m = model.trim().lowercase().substringAfterLast('/')
+        return if (m.startsWith("gpt-5") || m.startsWith("o1") || m.startsWith("o3") || m.startsWith("o4")) {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        }
     }
 
     private fun buildTools(tools: List<ToolSpec>): JsonArray = buildJsonArray {

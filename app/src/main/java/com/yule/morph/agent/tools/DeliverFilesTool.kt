@@ -3,6 +3,8 @@ package com.yule.morph.agent.tools
 import com.yule.morph.agent.core.AgentTool
 import com.yule.morph.agent.core.AgentToolEnv
 import com.yule.morph.agent.core.ChatMessage
+import com.yule.morph.agent.core.ChatPart
+import kotlinx.serialization.json.buildJsonArray
 import com.yule.morph.agent.core.ToolOutput
 import com.yule.morph.job.JobStatus
 import com.yule.morph.job.PresetOptionsSpec
@@ -12,7 +14,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -210,4 +211,57 @@ fun findLatestDelivery(messages: List<ChatMessage>): SessionDeliveryState? {
         }
     }
     return null
+}
+
+/** Propagates successful rename_delivered_file results into earlier deliver_files payloads so trays stay consistent. */
+fun applyDeliveryRenames(messages: List<ChatMessage>): List<ChatMessage> {
+    data class Ren(val newUri: String, val newName: String, val taskId: String?)
+    val renamesByOldUri = mutableMapOf<String, Ren>()
+    for (m in messages) {
+        for (part in m.toolParts) {
+            if (part.toolName != "rename_delivered_file" || !part.isSettled) continue
+            val root = runCatching { deliveryJson.parseToJsonElement(part.outputJson.orEmpty()) as? JsonObject }.getOrNull() ?: continue
+            if (root["ok"]?.jsonPrimitive?.booleanOrNull != true) continue
+            val oldUri = root["oldUri"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val newUri = root["uri"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val newName = root["newName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val taskId = root["taskId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            if (oldUri.isNotBlank() && newUri.isNotBlank() && newName.isNotBlank()) {
+                renamesByOldUri[oldUri] = Ren(newUri, newName, taskId)
+            }
+        }
+    }
+    if (renamesByOldUri.isEmpty()) return messages
+    var changed = false
+    val out = messages.map { msg ->
+        var msgChanged = false
+        val newParts = msg.parts.map { part ->
+            if (part !is ChatPart.Tool || part.toolName != "deliver_files" || !part.isSettled) return@map part
+            val root = runCatching { deliveryJson.parseToJsonElement(part.outputJson.orEmpty()) as? JsonObject }.getOrNull() ?: return@map part
+            val arr = root["deliveries"] as? JsonArray ?: return@map part
+            var arrChanged = false
+            val newArr = JsonArray(arr.map { el ->
+                val obj = el as? JsonObject ?: return@map el
+                val uri = obj["uri"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val ren = renamesByOldUri[uri] ?: return@map obj
+                arrChanged = true
+                val oldPath = obj["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val newPath = oldPath.substringBeforeLast('/', "").let { dir -> if (dir.isBlank()) ren.newName else "$dir/${ren.newName}" }
+                val newExt = ren.newName.substringAfterLast('.', "").uppercase()
+                buildJsonObject {
+                    obj.forEach { (k, v) -> put(k, v) }
+                    put("uri", ren.newUri)
+                    put("name", ren.newName)
+                    put("path", newPath)
+                    if (newExt.isNotBlank()) put("format", newExt)
+                }
+            })
+            if (!arrChanged) part else {
+                msgChanged = true
+                part.copy(outputJson = JsonObject(root + ("deliveries" to newArr)).toString())
+            }
+        }
+        if (msgChanged) { changed = true; msg.copy(parts = newParts) } else msg
+    }
+    return if (changed) out else messages
 }

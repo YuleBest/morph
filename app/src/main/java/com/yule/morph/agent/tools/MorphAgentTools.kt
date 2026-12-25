@@ -32,6 +32,7 @@ fun createMorphAgentTools(autoApproveProvider: () -> Boolean = { false }): List<
     AskUserTool(),
     CalculateTool(),
     DeliverFilesTool(),
+    RenameDeliveredFileTool(),
     GetTaskStatusTool(),
     CancelTasksTool()
 )
@@ -548,6 +549,8 @@ internal class AskUserTool : AgentTool {
         })
         put("required", requiredArray("questions"))
     }
+
+    override val alwaysRequiresUserInteraction: Boolean = true
 
     override fun needsApproval(arguments: JsonObject): Boolean = true
 

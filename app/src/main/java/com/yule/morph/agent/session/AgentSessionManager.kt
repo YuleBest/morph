@@ -23,6 +23,7 @@ import com.yule.morph.agent.provider.ProviderException
 import com.yule.morph.agent.provider.ProviderUrls
 import com.yule.morph.agent.service.AgentRunForegroundService
 import com.yule.morph.agent.tools.AndroidAgentToolEnv
+import com.yule.morph.agent.tools.applyDeliveryRenames
 import com.yule.morph.agent.tools.createMorphAgentTools
 import com.yule.morph.job.InputFileInfo
 import java.io.File
@@ -193,7 +194,7 @@ class AgentSessionManager private constructor(private val appContext: Context) {
         val text = rawText.trim()
         if (text.isEmpty() && attachments.isEmpty()) return "请先输入需求或选择附件文件"
         if (!AiSettingsRepository.isConfigured()) {
-            return "请先配置 API Key、模型名称和接口地址后再使用 AI 助手"
+            return "请先配置 API Key、模型名称和接口地址后再使用 Morph Agent"
         }
         ProviderUrls.validateByokUrl(AiSettingsRepository.baseUrl.value)?.let { return it }
 
@@ -235,11 +236,19 @@ class AgentSessionManager private constructor(private val appContext: Context) {
     private fun registerFiles(rt: Runtime, attachments: List<InputFileInfo>): List<StoredSessionFile> {
         if (attachments.isEmpty()) return emptyList()
         var idx = rt.data.nextFileIndex
-        val entries = attachments.map { input ->
-            StoredSessionFile("f${idx++}", input)
+        val newEntries = mutableListOf<StoredSessionFile>()
+        val result = attachments.distinctBy { it.uri }.map { input ->
+            val existing = rt.data.files.firstOrNull { it.input.uri == input.uri }
+            if (existing != null) existing else {
+                val entry = StoredSessionFile("f${idx++}", input)
+                newEntries.add(entry)
+                entry
+            }
         }
-        rt.data = rt.data.copy(files = rt.data.files + entries, nextFileIndex = idx)
-        return entries
+        if (newEntries.isNotEmpty()) {
+            rt.data = rt.data.copy(files = rt.data.files + newEntries, nextFileIndex = idx)
+        }
+        return result
     }
 
     private fun updateMessagePart(rt: Runtime, messageId: String, updated: ChatPart.Tool) {
@@ -325,7 +334,16 @@ class AgentSessionManager private constructor(private val appContext: Context) {
         AgentRunForegroundService.acquire(appContext)
 
         rt.job = scope.launch {
+            val profile = AiSettingsRepository.activeProfile()
             val toolList = createMorphAgentTools(autoApproveProvider = { AiSettingsRepository.autoExecuteJobs.value })
+            val outputBudget = profile.maxOutputTokens.takeIf { it > 0 }
+            val contextTokens = profile.contextWindow
+            val maxHistoryChars = if (contextTokens > 0) {
+                val inputBudgetTokens = (contextTokens - (outputBudget ?: 0)).coerceAtLeast(4096)
+                (inputBudgetTokens.toLong() * 2L).coerceIn(40_000L, 2_000_000L).toInt()
+            } else {
+                160_000
+            }
             val loop = AgentLoop(
                 provider = OpenAiCompatibleProvider(OkHttpHttpTransport()),
                 tools = toolList,
@@ -333,13 +351,16 @@ class AgentSessionManager private constructor(private val appContext: Context) {
                     rt.data.files.map { SessionFileEntry(it.fileId, it.input) }
                 },
                 modelConfig = AgentModelConfig(
-                    baseUrl = AiSettingsRepository.baseUrl.value,
+                    baseUrl = profile.baseUrl.trim(),
                     apiKey = apiKey,
-                    model = AiSettingsRepository.model.value
+                    model = profile.model.trim(),
+                    maxTokens = outputBudget,
+                    reasoningEffort = profile.reasoningEffort.trim().takeIf { it.isNotEmpty() && it != "default" }
                 ),
-                config = AgentLoopConfig(maxSteps = AiSettingsRepository.maxSteps.value),
+                config = AgentLoopConfig(maxSteps = AiSettingsRepository.maxSteps.value, maxHistoryChars = maxHistoryChars),
                 retry = AgentModelRetry(),
-                systemPromptProvider = { tools -> AgentSystemPrompt.build(tools) },
+                systemPromptProvider = { tools -> AgentSystemPrompt.build(tools, AiSettingsRepository.customSystemPrompt.value) },
+                toolPermissionProvider = { name -> AiSettingsRepository.permissionFor(name) },
                 fileLineResolver = { fileId ->
                     rt.data.files.firstOrNull { it.fileId == fileId }?.let {
                         "- $fileId：${it.input.displayName}（${it.input.extension.uppercase()}）"
@@ -358,7 +379,8 @@ class AgentSessionManager private constructor(private val appContext: Context) {
                 val outcome = loop.run(
                     initialMessages = rt.data.messages,
                     runController = controller,
-                    onMessagesCheckpoint = { msgs ->
+                    onMessagesCheckpoint = { rawMsgs ->
+                        val msgs = applyDeliveryRenames(rawMsgs)
                         rt.data = rt.data.copy(messages = msgs)
                         rt.state.update { it.copy(data = rt.data) }
                         if (rt.data.id == _activeSessionId.value) _activeUiState.value = rt.state.value
@@ -394,7 +416,7 @@ class AgentSessionManager private constructor(private val appContext: Context) {
                     }
                 )
                 withContext(NonCancellable) {
-                    rt.data = rt.data.copy(messages = outcome.messages)
+                    rt.data = rt.data.copy(messages = applyDeliveryRenames(outcome.messages))
                     when (outcome.status) {
                         AgentRunStatus.FAILED -> {
                             val err = outcome.errorMessage ?: "模型调用失败，请稍后重试"

@@ -20,34 +20,75 @@ class ApiKeyStore(context: Context) {
 
     @Volatile
     private var inMemoryKey: String? = null
+    private val profileKeys = mutableMapOf<String, String>()
 
-    fun hasKey(): Boolean = !inMemoryKey.isNullOrBlank() || !prefs.getString(KEY_ENCRYPTED, null).isNullOrBlank()
+    fun hasKey(): Boolean = hasKey("")
 
-    fun load(): String? {
-        inMemoryKey?.let { return it }
-        val encoded = prefs.getString(KEY_ENCRYPTED, null) ?: return null
+    @Synchronized
+    fun hasKey(profileId: String): Boolean =
+        !profileKeys[profileId].isNullOrBlank() || !prefs.getString(prefKey(profileId), null).isNullOrBlank()
+
+    fun load(): String? = load("")
+
+    @Synchronized
+    fun load(profileId: String): String? {
+        val pk = prefKey(profileId)
+        if (profileId.isEmpty()) inMemoryKey?.let { return it }
+        profileKeys[profileId]?.let { return it }
+        val encoded = prefs.getString(pk, null) ?: return null
         val plain = runCatching { decrypt(encoded) }.getOrNull()
-        if (!plain.isNullOrBlank()) inMemoryKey = plain
+        if (!plain.isNullOrBlank()) {
+            profileKeys[profileId] = plain
+            if (profileId.isEmpty()) inMemoryKey = plain
+        }
         return plain
     }
 
-    fun save(key: String): Boolean {
+    fun save(key: String): Boolean = save("", key)
+
+    @Synchronized
+    fun save(profileId: String, key: String): Boolean {
         val trimmed = key.trim()
+        val pk = prefKey(profileId)
         if (trimmed.isEmpty()) {
-            prefs.edit().remove(KEY_ENCRYPTED).commit()
-            inMemoryKey = null
-            return true
+            val ok = prefs.edit().remove(pk).commit()
+            if (ok) {
+                profileKeys.remove(profileId)
+                if (profileId.isEmpty()) inMemoryKey = null
+            }
+            return ok
         }
         val encrypted = runCatching { encrypt(trimmed) }.getOrNull() ?: return false
-        val ok = prefs.edit().putString(KEY_ENCRYPTED, encrypted).commit()
-        if (ok) inMemoryKey = trimmed
+        val ok = prefs.edit().putString(pk, encrypted).commit()
+        if (ok) {
+            profileKeys[profileId] = trimmed
+            if (profileId.isEmpty()) inMemoryKey = trimmed
+        }
         return ok
     }
 
-    fun clear() {
-        prefs.edit().remove(KEY_ENCRYPTED).commit()
-        inMemoryKey = null
+    fun clear() = clear("")
+
+    @Synchronized
+    fun clear(profileId: String) {
+        prefs.edit().remove(prefKey(profileId)).commit()
+        profileKeys.remove(profileId)
+        if (profileId.isEmpty()) inMemoryKey = null
     }
+
+    /** Moves legacy single-profile ciphertext to the first migrated profile without decrypting on disk. */
+    fun migrateLegacyKeyToProfile(profileId: String) {
+        synchronized(this) {
+            val legacy = prefs.getString(KEY_ENCRYPTED, null)
+            if (!legacy.isNullOrBlank() && profileId.isNotEmpty()) {
+                prefs.edit().putString(prefKey(profileId), legacy).remove(KEY_ENCRYPTED).commit()
+                inMemoryKey = null
+            }
+        }
+    }
+
+    private fun prefKey(profileId: String): String =
+        if (profileId.isEmpty()) KEY_ENCRYPTED else "api_key_gcm_profile_$profileId"
 
     private fun getOrCreateSecretKey(): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

@@ -301,6 +301,40 @@ object TaskQueueRepository {
         _tasks.update { list -> list.map { if (it.id == taskId) transform(it) else it } }
     }
 
+    /** Updates task output metadata after an Agent rename operation and persists history. */
+    fun updateTaskOutputAfterRename(
+        taskId: String,
+        oldUri: String,
+        newUri: String,
+        newName: String,
+        newDisplayPath: String,
+        newBaseName: String,
+        newSizeBytes: Long
+    ) {
+        updateTask(taskId) { t ->
+            val single = t.outputFiles.size <= 1
+            val updatedFiles = t.outputFiles.map { f ->
+                if (f.uri == oldUri || single) {
+                    f.copy(
+                        uri = newUri,
+                        name = newName,
+                        displayPath = newDisplayPath,
+                        sizeBytes = if (newSizeBytes >= 0) newSizeBytes else f.sizeBytes
+                    )
+                } else f
+            }
+            val mainAffected = single || t.outputUri == oldUri
+            t.copy(
+                outputFiles = updatedFiles,
+                outputBaseName = if (mainAffected) newBaseName else t.outputBaseName,
+                outputUri = if (mainAffected) newUri else t.outputUri,
+                outputDisplayPath = if (mainAffected) newDisplayPath else t.outputDisplayPath,
+                outputSizeBytes = if (single && newSizeBytes >= 0) newSizeBytes else t.outputSizeBytes
+            )
+        }
+        persistNow()
+    }
+
     private fun persistNow() {
         if (!initialized) return
         runCatching {

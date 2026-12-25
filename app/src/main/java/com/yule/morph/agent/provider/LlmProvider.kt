@@ -22,7 +22,8 @@ data class LlmChatRequest(
     val systemPrompt: String,
     val messagesJson: String, // JSON array of OpenAI message objects (without system prompt)
     val tools: List<ToolSpec>,
-    val maxTokens: Int? = null
+    val maxTokens: Int? = null,
+    val reasoningEffort: String? = null
 )
 
 sealed interface ProviderEvent {

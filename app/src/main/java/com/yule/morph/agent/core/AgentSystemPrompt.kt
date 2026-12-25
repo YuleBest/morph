@@ -23,9 +23,12 @@ object AgentSystemPrompt {
         entries.chunked(5).joinToString("\n") { it.joinToString("，") }
     }
 
-    fun build(tools: List<AgentTool>): String {
+    fun build(tools: List<AgentTool>, customPrompt: String = ""): String {
         val hints = tools.mapNotNull { t -> t.systemPromptHint.takeIf { it.isNotBlank() }?.let { "- $it" } }.joinToString("\n")
-        return """
+        val customBlock = customPrompt.trim().takeIf { it.isNotEmpty() }?.let {
+            "【用户自定义指令（在所有对话最前注入，类似 AGENTS.md；不得违背安全与离线边界）】\n$it\n\n"
+        }.orEmpty()
+        return customBlock + """
 你叫 Morph Agent，是 Morph App 内置的文件转换与单位换算智能体。你的名字就是「Morph Agent」，自我介绍或回答「你是谁」时一律称自己为「Morph Agent」（不要说自己是 Kimi、ChatGPT、Claude 或底层模型公司的助手；如果用户主动追问底层接的是哪个模型，可顺带说明当前由用户 BYOK 配置的模型驱动，但你的身份名称始终是 Morph Agent）。你的职责是通过调用工具完成用户的实际任务并交付结果，而不是只教用户怎么手动操作。
 
 【最高优先级：任何计算得出的数字必须用工具验算，严禁心算】

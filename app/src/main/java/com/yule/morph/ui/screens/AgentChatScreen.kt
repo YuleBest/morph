@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -79,6 +81,33 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yule.morph.agent.tools.DeliveryUiItem
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import com.yule.morph.BuildConfig
 import com.yule.morph.agent.core.ChatMessage
 import com.yule.morph.agent.core.ChatPart
@@ -101,7 +130,6 @@ import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.job.formatFilterTag
 import com.yule.morph.ui.components.StreamingMarkdownAnswer
-import com.yule.morph.ui.components.MaterialPageScaffold
 import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
 import java.text.SimpleDateFormat
@@ -137,6 +165,11 @@ fun AgentChatScreen(
     val hasKey by AiSettingsRepository.hasApiKey.collectAsState()
     val baseUrlFlow by AiSettingsRepository.baseUrl.collectAsState()
     val modelName by AiSettingsRepository.model.collectAsState()
+    val activeProfiles by AiSettingsRepository.profiles.collectAsState()
+    val activeProfileId by AiSettingsRepository.activeProfileId.collectAsState()
+    val immersiveEnabled by AiSettingsRepository.immersiveScrollEnabled.collectAsState()
+    val immersiveTopBar by AiSettingsRepository.immersiveHideTopBar.collectAsState()
+    val immersiveInput by AiSettingsRepository.immersiveHideInput.collectAsState()
     val processDefaultExpanded by AiSettingsRepository.processDefaultExpanded.collectAsState()
     val configured = hasKey && baseUrlFlow.isNotBlank()
 
@@ -203,10 +236,41 @@ fun AgentChatScreen(
                         FileActions.fromUri(context, uri)
                     }
                 }
-                composerFiles = composerFiles + infos
+                composerFiles = (composerFiles + infos).distinctBy { it.uri }
             }
         }
     }
+
+    fun appendUrisToComposer(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        scope.launch {
+            val infos = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    runCatching { FileActions.fromUri(context, uri) }.getOrNull()
+                }.filterNotNull()
+            }
+            composerFiles = (composerFiles + infos).distinctBy { it.uri }
+        }
+    }
+
+    val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)) { uris ->
+        if (!uris.isNullOrEmpty()) appendUrisToComposer(uris)
+    }
+    var pendingCameraUriStr by rememberSaveable { mutableStateOf("") }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = pendingCameraUriStr
+        if (ok && u.isNotBlank()) appendUrisToComposer(listOf(android.net.Uri.parse(u)))
+        pendingCameraUriStr = ""
+    }
+
+    var attachmentSheetOpen by remember { mutableStateOf(false) }
+    var modelMenuOpen by remember { mutableStateOf(false) }
+    var effortMenuOpen by remember { mutableStateOf(false) }
 
     val sessionFiles = remember(uiState.data.files) {
         uiState.data.files.map { com.yule.morph.agent.core.SessionFileEntry(it.fileId, it.input) }
@@ -250,79 +314,306 @@ fun AgentChatScreen(
         uiState.draftParts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
     }
 
-    MaterialPageScaffold(
-        title = "AI 助手",
-        subtitle = if (modelName.isBlank()) "BYOK 未配置模型" else modelName,
-        onBack = onBack,
-        listState = lazyListState,
-        actions = {
-            TextButton(onClick = { historySheetOpen = true }) { Text("历史") }
-            TextButton(onClick = {
-                manager.newSession()
-                composerFiles = emptyList()
-            }) { Text("新建") }
-            TextButton(onClick = onOpenAiSettings) { Text("设置") }
-            Box {
-                IconButton(onClick = { overflowOpen = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "更多选项")
+    val activeProfile = activeProfiles.firstOrNull { it.id == activeProfileId } ?: activeProfiles.firstOrNull()
+    val density = LocalDensity.current
+    var barsVisible by remember { mutableStateOf(true) }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    val isImeVisible = WindowInsets.isImeVisible
+
+    LaunchedEffect(activeSessionId) { barsVisible = true }
+    LaunchedEffect(lazyListState, immersiveEnabled) {
+        snapshotFlow { lazyListState.canScrollForward }.collect { canForward ->
+            if (!canForward) barsVisible = true
+        }
+    }
+
+    val scrollHideConnection = remember(immersiveEnabled, immersiveTopBar, immersiveInput, immersiveEnabled) {
+        object : NestedScrollConnection {
+            private var accum = 0f
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!immersiveEnabled || source != NestedScrollSource.UserInput) return Offset.Zero
+                // available.y > 0: user scrolls up toward older messages -> hide selected bars
+                val dy = available.y
+                if (dy > 0f) {
+                    if (accum < 0f) accum = 0f
+                    accum += dy
+                    if (accum > 160f && lazyListState.canScrollForward) barsVisible = false
+                } else if (dy < 0f) {
+                    if (accum > 0f) accum = 0f
+                    accum += dy
+                    if (accum < -160f) barsVisible = true
                 }
-                DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("复制 Markdown 日志到剪贴板") },
-                        onClick = {
-                            overflowOpen = false
-                            clipboard.setText(AnnotatedString(buildMarkdownLog()))
-                            toast("已复制诊断日志，可直接粘贴发给我排查")
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("保存 Markdown 日志 (.md)") },
-                        onClick = {
-                            overflowOpen = false
-                            pendingSaveContent = buildMarkdownLog()
-                            mdSaveLauncher.launch(defaultLogFileName("md"))
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("保存原始 JSON 日志 (.json)") },
-                        onClick = {
-                            overflowOpen = false
-                            pendingSaveContent = ConversationLogExporter.buildJson(uiState.data)
-                            jsonSaveLauncher.launch(defaultLogFileName("json"))
-                        }
-                    )
-                }
+                return Offset.Zero
             }
-        },
-        floatingActionButton = {
-            if (canScrollForward) {
-                val hasDeliveryRow = rows.any { it is ChatRow.Delivery }
-                FloatingActionButton(
-                    onClick = {
-                        scope.launch {
-                            anchor.pinned = false
-                            anchor.selfScrolling = true
-                            try {
-                                lazyListState.animateScrollToItem(rows.lastIndex.coerceAtLeast(0), scrollOffset = 500_000)
-                            } finally {
-                                anchor.selfScrolling = false
+        }
+    }
+
+    val hideTopTarget = immersiveEnabled && immersiveTopBar && !barsVisible
+    val hideInputTarget = immersiveEnabled && immersiveInput && !barsVisible && !isImeVisible
+    val topBarOffsetPx by animateFloatAsState(
+        targetValue = if (hideTopTarget) -(topBarHeightPx.takeIf { it > 0 } ?: 360).toFloat() else 0f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "topBarSlide"
+    )
+    val bottomBarOffsetPx by animateFloatAsState(
+        targetValue = if (hideInputTarget) -(bottomBarHeightPx.takeIf { it > 0 } ?: 360).toFloat() else 0f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "bottomBarSlide"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollHideConnection),
+            contentPadding = PaddingValues(
+                top = with(density) { topBarHeightPx.toDp() },
+                bottom = with(density) { bottomBarHeightPx.toDp() } + 20.dp
+            )
+        ) {
+            itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                val bottomSpacerMod = if (index == rows.lastIndex) Modifier.agentBottomMinHeight(minHeightState) else Modifier
+                when (row) {
+                    ChatRow.NotConfiguredBanner -> NotConfiguredCard(onOpenAiSettings, Modifier.then(bottomSpacerMod))
+                    ChatRow.WelcomeCard -> WelcomeHeaderCard(Modifier.then(bottomSpacerMod))
+                    is ChatRow.Suggestion -> {
+                        val (title, prompt, tip) = ChatRowsBuilder.suggestionsData[row.index]
+                        SuggestionCard(
+                            title = title, prompt = prompt, tip = tip,
+                            onClick = { composerText = prompt; toast(tip) },
+                            modifier = Modifier.then(bottomSpacerMod)
+                        )
+                    }
+                    is ChatRow.UserMsg -> {
+                        Box(
+                            modifier = Modifier
+                                .then(bottomSpacerMod)
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            UserTurnBubble(
+                                message = row.message,
+                                fileById = fileById,
+                                onBubbleHeight = { h -> if (anchor.anchorKey == row.key) anchor.anchorItemHeightPx = h }
+                            )
+                        }
+                    }
+                    is ChatRow.Process -> ProcessRow(
+                        row = row,
+                        defaultExpandedPref = processDefaultExpanded,
+                        liveDraftParts = if (row.isActiveTurn) uiState.draftParts else emptyList(),
+                        sessionFiles = sessionFiles,
+                        storageGate = storageGate,
+                        onOpenTasks = onOpenTasks,
+                        modifier = bottomSpacerMod
+                    )
+                    is ChatRow.Answer -> {
+                        Column(
+                            modifier = Modifier
+                                .then(bottomSpacerMod)
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 6.dp)
+                        ) {
+                            StreamingMarkdownAnswer(
+                                turnKey = row.turnKey,
+                                finalText = row.finalText,
+                                liveTargetText = if (row.isLive) liveDraftText else row.finalText,
+                                isLive = row.isLive,
+                                textColor = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (!row.isLive && row.finalText.isNotBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(row.finalText))
+                                            toast("已复制回复")
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("复制回复", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    row.usage?.let { u ->
+                                        if (u.promptTokens > 0 || u.completionTokens > 0) {
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                    },
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                ) {
-                    Text(
-                        text = if (hasDeliveryRow) "交付文件 ↓" else "回到底部 ↓",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                    }
+                    is ChatRow.Delivery -> Box(modifier = bottomSpacerMod) { DeliveryShelf(state = row.state) }
                 }
             }
-        },
-        bottomBar = {
+            item(key = CHAT_BOTTOM_MARKER_KEY) {
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+
+        // Floating top bar: overlays conversation without Scaffold slot gaps; slides smoothly away.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topBarHeightPx = it.height }
+                .graphicsLayer { translationY = topBarOffsetPx }
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+        ) {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Morph Agent", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { modelMenuOpen = true }
+                            ) {
+                                Text(
+                                    text = if (modelName.isBlank()) "BYOK 未配置模型" else modelName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "切换模型或供应商",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            DropdownMenu(expanded = modelMenuOpen, onDismissRequest = { modelMenuOpen = false }) {
+                                Text(
+                                    text = "当前供应商：${activeProfile?.name ?: "未配置"} · 选择模型",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                                val cands = activeProfile?.candidates.orEmpty()
+                                if (cands.isEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (modelName.isBlank()) "去设置选择模型" else modelName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        onClick = {
+                                            modelMenuOpen = false
+                                            if (modelName.isBlank()) onOpenAiSettings() else { AiSettingsRepository.setModel(modelName) }
+                                        }
+                                    )
+                                } else {
+                                    cands.forEach { c ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(c.id, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    if (c.label.isNotBlank() && c.label != c.id) {
+                                                        Text(c.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    }
+                                                }
+                                            },
+                                            trailingIcon = { if (modelName == c.id) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                            onClick = {
+                                                AiSettingsRepository.setModel(c.id)
+                                                modelMenuOpen = false
+                                            }
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                Text(
+                                    text = "切换启用的供应商",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                                )
+                                activeProfiles.forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text(p.name, style = MaterialTheme.typography.bodyMedium) },
+                                        trailingIcon = { if (p.id == activeProfileId) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                        onClick = {
+                                            AiSettingsRepository.setActiveProfile(p.id)
+                                            modelMenuOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { historySheetOpen = true }) {
+                        Icon(Icons.Rounded.History, contentDescription = "历史会话")
+                    }
+                    IconButton(onClick = {
+                        manager.newSession()
+                        composerFiles = emptyList()
+                    }) {
+                        Icon(Icons.Rounded.AddComment, contentDescription = "新建对话")
+                    }
+                    IconButton(onClick = onOpenAiSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "AI 设置")
+                    }
+                    Box {
+                        IconButton(onClick = { overflowOpen = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "更多选项")
+                        }
+                        DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("复制 Markdown 日志到剪贴板") },
+                                onClick = {
+                                    overflowOpen = false
+                                    clipboard.setText(AnnotatedString(buildMarkdownLog()))
+                                    toast("已复制诊断日志，可直接粘贴发给我排查")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("保存 Markdown 日志 (.md)") },
+                                onClick = {
+                                    overflowOpen = false
+                                    pendingSaveContent = buildMarkdownLog()
+                                    mdSaveLauncher.launch(defaultLogFileName("md"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("保存原始 JSON 日志 (.json)") },
+                                onClick = {
+                                    overflowOpen = false
+                                    pendingSaveContent = ConversationLogExporter.buildJson(uiState.data)
+                                    jsonSaveLauncher.launch(defaultLogFileName("json"))
+                                }
+                            )
+                        }
+                    }
+                },
+                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                )
+            )
+        }
+
+        // Floating bottom input area: same visual style, overlaid and smoothly hideable.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onSizeChanged { bottomBarHeightPx = it.height }
+                .graphicsLayer { translationY = bottomBarOffsetPx }
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -388,13 +679,49 @@ fun AgentChatScreen(
                     }
                 }
 
+                if (activeProfile != null && (activeProfile.reasoningEfforts.isNotEmpty() || activeProfile.reasoningEffort.isNotBlank())) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 2.dp)) {
+                        Box {
+                            FilterChip(
+                                selected = activeProfile.reasoningEffort.isNotBlank(),
+                                onClick = { effortMenuOpen = true },
+                                label = {
+                                    Text(
+                                        "思考程度：" + if (activeProfile.reasoningEffort.isBlank()) "默认" else effortShortLabel(activeProfile.reasoningEffort),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            )
+                            DropdownMenu(expanded = effortMenuOpen, onDismissRequest = { effortMenuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("默认（由模型决定）") },
+                                    onClick = {
+                                        AiSettingsRepository.setReasoningEffort("")
+                                        effortMenuOpen = false
+                                    }
+                                )
+                                activeProfile.reasoningEfforts.ifEmpty { listOf("none", "low", "medium", "high") }.forEach { e ->
+                                    DropdownMenuItem(
+                                        text = { Text("$e（${effortShortLabel(e)}）") },
+                                        trailingIcon = { if (activeProfile.reasoningEffort == e) Icon(Icons.Rounded.Check, contentDescription = null) },
+                                        onClick = {
+                                            AiSettingsRepository.setReasoningEffort(e)
+                                            effortMenuOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilledTonalButton(
-                        onClick = { fileLauncher.launch(arrayOf("*/*")) },
+                        onClick = { attachmentSheetOpen = true },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         shape = RoundedCornerShape(22.dp)
                     ) {
@@ -402,8 +729,11 @@ fun AgentChatScreen(
                     }
                     OutlinedTextField(
                         value = composerText,
-                        onValueChange = { composerText = it },
-                        placeholder = { Text(if (configured) "让 Morph Agent 帮你" else "请先点右上角「设置」配置 API Key…") },
+                        onValueChange = {
+                            composerText = it
+                            if (!barsVisible) barsVisible = true
+                        },
+                        placeholder = { Text(if (configured) "让 Morph Agent 帮你" else "请先点右上角齿轮配置 API Key…") },
                         maxLines = 4,
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier.weight(1f)
@@ -417,7 +747,7 @@ fun AgentChatScreen(
                             else {
                                 composerText = ""
                                 composerFiles = emptyList()
-                                // Explicit new user turn trigger (never triggered by approvals or re-entry)
+                                barsVisible = true
                                 anchor.requestAnchorOnNextUserMessage(rows)
                             }
                         },
@@ -428,87 +758,38 @@ fun AgentChatScreen(
                 }
             }
         }
-    ) {
-        itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
-            val bottomSpacerMod = if (index == rows.lastIndex) Modifier.agentBottomMinHeight(minHeightState) else Modifier
-            when (row) {
-                ChatRow.NotConfiguredBanner -> NotConfiguredCard(onOpenAiSettings, Modifier.then(bottomSpacerMod))
-                ChatRow.WelcomeCard -> WelcomeHeaderCard(Modifier.then(bottomSpacerMod))
-                is ChatRow.Suggestion -> {
-                    val (title, prompt, tip) = ChatRowsBuilder.suggestionsData[row.index]
-                    SuggestionCard(
-                        title = title, prompt = prompt, tip = tip,
-                        onClick = { composerText = prompt; toast(tip) },
-                        modifier = Modifier.then(bottomSpacerMod)
-                    )
-                }
-                is ChatRow.UserMsg -> {
-                    Box(
-                        modifier = Modifier
-                            .then(bottomSpacerMod)
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                    ) {
-                        UserTurnBubble(
-                            message = row.message,
-                            fileById = fileById,
-                            onBubbleHeight = { h -> if (anchor.anchorKey == row.key) anchor.anchorItemHeightPx = h }
-                        )
-                    }
-                }
-                is ChatRow.Process -> ProcessRow(
-                    row = row,
-                    defaultExpandedPref = processDefaultExpanded,
-                    liveDraftParts = if (row.isActiveTurn) uiState.draftParts else emptyList(),
-                    sessionFiles = sessionFiles,
-                    storageGate = storageGate,
-                    onOpenTasks = onOpenTasks,
-                    modifier = bottomSpacerMod
-                )
-                is ChatRow.Answer -> {
-                    Column(
-                        modifier = Modifier
-                            .then(bottomSpacerMod)
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 6.dp)
-                    ) {
-                        // Unified streaming Markdown composable: identical key & instance from first token to commit
-                        StreamingMarkdownAnswer(
-                            turnKey = row.turnKey,
-                            finalText = row.finalText,
-                            liveTargetText = if (row.isLive) liveDraftText else row.finalText,
-                            isLive = row.isLive,
-                            textColor = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (!row.isLive && row.finalText.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                                TextButton(
-                                    onClick = {
-                                        clipboard.setText(AnnotatedString(row.finalText))
-                                        toast("已复制回复")
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
-                                ) {
-                                    Text("复制回复", style = MaterialTheme.typography.labelSmall)
-                                }
-                                row.usage?.let { u ->
-                                    if (u.promptTokens > 0 || u.completionTokens > 0) {
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+
+        if (canScrollForward) {
+            val hasDeliveryRow = rows.any { it is ChatRow.Delivery }
+            val visibleBottomBarPx = (bottomBarHeightPx.toFloat() + bottomBarOffsetPx).coerceAtLeast(0f)
+            FloatingActionButton(
+                onClick = {
+                    scope.launch {
+                        barsVisible = true
+                        anchor.pinned = false
+                        anchor.selfScrolling = true
+                        try {
+                            lazyListState.animateScrollToItem(rows.lastIndex.coerceAtLeast(0), scrollOffset = 500_000)
+                        } finally {
+                            anchor.selfScrolling = false
                         }
                     }
-                }
-                is ChatRow.Delivery -> Box(modifier = bottomSpacerMod) { DeliveryShelf(state = row.state) }
+                },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp)
+                    .padding(bottom = with(density) { visibleBottomBarPx.toDp() } + 8.dp)
+            ) {
+                Text(
+                    text = if (hasDeliveryRow) "交付文件 ↓" else "回到底部 ↓",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
-        }
-        item(key = CHAT_BOTTOM_MARKER_KEY) {
-            Spacer(Modifier.height(4.dp))
         }
     }
 
@@ -541,6 +822,181 @@ fun AgentChatScreen(
             }
         }
     }
+
+    if (attachmentSheetOpen) {
+        val deliveredItems = remember(uiState.data.messages) { collectSessionDeliveries(uiState.data.messages) }
+        ModalBottomSheet(onDismissRequest = { attachmentSheetOpen = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                Text("添加附件", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(8.dp))
+
+                AttachmentSourceRow(
+                    icon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null) },
+                    title = "拍照",
+                    subtitle = "调用系统相机拍一张照片作为附件",
+                    onClick = {
+                        val dir = java.io.File(context.filesDir, "agent_camera").apply { mkdirs() }
+                        val f = java.io.File(dir, "IMG_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.jpg")
+                        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                        pendingCameraUriStr = uri.toString()
+                        attachmentSheetOpen = false
+                        cameraLauncher.launch(uri)
+                    }
+                )
+                AttachmentSourceRow(
+                    icon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                    title = "选图片",
+                    subtitle = "从系统相册选择一张或多张图片",
+                    onClick = {
+                        attachmentSheetOpen = false
+                        imageLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                )
+                AttachmentSourceRow(
+                    icon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null) },
+                    title = "选文件",
+                    subtitle = "从设备或网盘选择任意格式文件",
+                    onClick = {
+                        attachmentSheetOpen = false
+                        fileLauncher.launch(arrayOf("*/*"))
+                    }
+                )
+
+                if (uiState.data.files.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("本会话已上传的文件（点击加入/移出本次输入）", style = MaterialTheme.typography.titleSmall)
+                    uiState.data.files.asReversed().forEach { sf ->
+                        val added = composerFiles.any { it.uri == sf.input.uri }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    composerFiles = if (added) composerFiles.filterNot { it.uri == sf.input.uri }
+                                    else (composerFiles + sf.input).distinctBy { it.uri }
+                                }
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(sf.input.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${sf.fileId} · ${FileActions.formatBytes(sf.input.sizeBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (added) Icon(Icons.Rounded.Check, contentDescription = "已加入", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                if (deliveredItems.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("模型的交付文件（点击加入/移出本次输入）", style = MaterialTheme.typography.titleSmall)
+                    deliveredItems.asReversed().forEach { item ->
+                        val added = composerFiles.any { it.uri == item.uri }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (added) {
+                                        composerFiles = composerFiles.filterNot { it.uri == item.uri }
+                                    } else {
+                                        scope.launch {
+                                            val info = withContext(Dispatchers.IO) {
+                                                runCatching { FileActions.fromUri(context, android.net.Uri.parse(item.uri)) }.getOrNull()
+                                            } ?: InputFileInfo(uri = item.uri, displayName = item.name, sizeBytes = item.sizeBytes)
+                                            composerFiles = (composerFiles + info).distinctBy { it.uri }
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.name.ifBlank { item.format }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("交付产物 · ${FileActions.formatBytes(item.sizeBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (added) Icon(Icons.Rounded.Check, contentDescription = "已加入", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { attachmentSheetOpen = false },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                ) {
+                    Text("完成（已选 ${composerFiles.size} 个附件）")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentSourceRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceBright)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun effortShortLabel(e: String): String = when (e) {
+    "none" -> "关闭"
+    "minimal" -> "极简"
+    "low" -> "低"
+    "medium" -> "中"
+    "high" -> "高"
+    "xhigh" -> "超高"
+    "max" -> "最大"
+    else -> e
+}
+
+private fun collectSessionDeliveries(messages: List<ChatMessage>): List<DeliveryUiItem> {
+    val map = LinkedHashMap<String, DeliveryUiItem>()
+    for (m in messages) {
+        for (part in m.toolParts) {
+            if (part.toolName != "deliver_files" || !part.isSettled) continue
+            val root = runCatching { chatJson.parseToJsonElement(part.outputJson ?: "") as? JsonObject }.getOrNull() ?: continue
+            val arr = root["deliveries"] as? JsonArray ?: continue
+            for (el in arr) {
+                val o = el as? JsonObject ?: continue
+                val uri = o["uri"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (uri.isBlank()) continue
+                map[uri] = DeliveryUiItem(
+                    kind = o["kind"]?.jsonPrimitive?.contentOrNull ?: "task",
+                    refId = o["taskId"]?.jsonPrimitive?.contentOrNull ?: o["fileId"]?.jsonPrimitive?.contentOrNull ?: "",
+                    name = o["name"]?.jsonPrimitive?.contentOrNull ?: "文件",
+                    format = o["format"]?.jsonPrimitive?.contentOrNull ?: "",
+                    path = o["path"]?.jsonPrimitive?.contentOrNull ?: "",
+                    sizeBytes = runCatching { o["sizeBytes"]?.jsonPrimitive?.content?.toLong() }.getOrNull() ?: -1L,
+                    uri = uri
+                )
+            }
+        }
+    }
+    return map.values.toList()
 }
 
 private fun defaultLogFileName(ext: String): String {
@@ -560,7 +1016,7 @@ private fun NotConfiguredCard(onOpenAiSettings: () -> Unit, modifier: Modifier =
     ) {
         Text("先配置你的 BYOK 模型接口", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
         Text(
-            text = "AI 助手通过你自己的 API Key 联网调用大模型来理解需求、编排转换工具；不使用 AI 时 Morph 依然完全离线可用。",
+            text = "Morph Agent 通过你自己的 API Key 联网调用大模型来理解需求、编排转换工具；不使用 AI 时 Morph 依然完全离线可用。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.padding(top = 6.dp)
@@ -823,6 +1279,7 @@ private fun ToolPartCard(
         "unit_convert" -> "单位换算"
         "calculate" -> "算术验算"
         "deliver_files" -> "交付文件标记"
+        "rename_delivered_file" -> "重命名交付文件"
         "get_task_status" -> "查询任务状态"
         "cancel_tasks" -> "取消转换任务"
         "convert_base" -> "进制换算"

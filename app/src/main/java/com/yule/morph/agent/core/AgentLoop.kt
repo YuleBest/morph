@@ -26,7 +26,8 @@ data class AgentModelConfig(
     val baseUrl: String,
     val apiKey: String,
     val model: String,
-    val maxTokens: Int? = null
+    val maxTokens: Int? = null,
+    val reasoningEffort: String? = null
 )
 
 sealed interface AgentLoopEvent {
@@ -52,7 +53,8 @@ class AgentLoop(
     private val retry: AgentModelRetry = AgentModelRetry(),
     private val systemPromptProvider: (List<AgentTool>) -> String = { "" },
     private val fileLineResolver: (String) -> String = { it },
-    private val pendingInbox: () -> List<String> = { emptyList() }
+    private val pendingInbox: () -> List<String> = { emptyList() },
+    private val toolPermissionProvider: (String) -> ToolPermissionMode? = { null }
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -63,6 +65,7 @@ class AgentLoop(
         onEvent: suspend (AgentLoopEvent) -> Unit = {}
     ): AgentLoopOutcome {
         val messages = initialMessages.toMutableList()
+        val visibleTools = tools.filter { toolPermissionProvider(it.name) != ToolPermissionMode.DENY }
 
         suspend fun persist() {
             onMessagesCheckpoint(messages.toList())
@@ -108,10 +111,11 @@ class AgentLoop(
                     baseUrl = modelConfig.baseUrl,
                     apiKey = modelConfig.apiKey,
                     model = modelConfig.model,
-                    systemPrompt = systemPromptProvider(tools),
+                    systemPrompt = systemPromptProvider(visibleTools),
                     messagesJson = OpenAiMessageProjector.project(messages, fileLineResolver),
-                    tools = tools.map { it.spec() },
-                    maxTokens = modelConfig.maxTokens
+                    tools = visibleTools.map { it.spec() },
+                    maxTokens = modelConfig.maxTokens,
+                    reasoningEffort = modelConfig.reasoningEffort
                 )
 
                 val draftId = "draft-$round"
@@ -210,16 +214,40 @@ class AgentLoop(
                     } else {
                         val tool = tools.firstOrNull { it.name == call.name }
                         val parsedArgs = parseArgsObject(call.argumentsJson)
-                        val needsApproval = tool?.needsApproval(parsedArgs) == true
-                        parts.add(
-                            ChatPart.Tool(
-                                toolCallId = callId,
-                                toolName = call.name,
-                                argumentsJson = call.argumentsJson,
-                                approvalState = if (needsApproval) ApprovalState.PENDING else ApprovalState.AUTO,
-                                state = if (needsApproval) ToolExecState.AWAITING_APPROVAL else ToolExecState.READY
+                        val permMode = toolPermissionProvider(call.name)
+                        if (permMode == ToolPermissionMode.DENY) {
+                            parts.add(
+                                ChatPart.Tool(
+                                    toolCallId = callId,
+                                    toolName = call.name,
+                                    argumentsJson = call.argumentsJson,
+                                    approvalState = ApprovalState.DENIED,
+                                    state = ToolExecState.FINISHED,
+                                    outputJson = buildJsonObject {
+                                        put("ok", false)
+                                        put("code", "TOOL_PERMISSION_DENIED")
+                                        put("message", "用户已在工具权限设置中将该工具设为「默认拒绝」，本次未执行且不会弹确认框。请改用其他可用工具或直接文字回答用户，不要反复重试。")
+                                    }.toString(),
+                                    summary = "已按工具权限设置拒绝（默认拒绝）"
+                                )
                             )
-                        )
+                        } else {
+                            val needsApproval = when (permMode) {
+                                ToolPermissionMode.ASK -> true
+                                ToolPermissionMode.ALLOW -> tool?.alwaysRequiresUserInteraction == true
+                                ToolPermissionMode.DENY -> false
+                                null -> tool?.needsApproval(parsedArgs) == true
+                            }
+                            parts.add(
+                                ChatPart.Tool(
+                                    toolCallId = callId,
+                                    toolName = call.name,
+                                    argumentsJson = call.argumentsJson,
+                                    approvalState = if (needsApproval) ApprovalState.PENDING else ApprovalState.AUTO,
+                                    state = if (needsApproval) ToolExecState.AWAITING_APPROVAL else ToolExecState.READY
+                                )
+                            )
+                        }
                     }
                 }
 

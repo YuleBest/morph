@@ -14,7 +14,7 @@ interface HttpTextStream {
     fun close()
 }
 
-/** Minimal HTTP POST abstraction so the provider stays pure JVM and testable. */
+/** Minimal HTTP transport abstraction so the provider stays pure JVM and testable. */
 interface HttpTransport {
     suspend fun openPost(
         url: String,
@@ -24,10 +24,24 @@ interface HttpTransport {
         connectTimeoutMs: Int = 20_000,
         readTimeoutMs: Int = 120_000
     ): HttpTextStream
+
+    /** Optional GET support (used for user-initiated /models listing and public metadata catalogs). */
+    suspend fun openGet(
+        url: String,
+        headers: Map<String, String>,
+        runController: AgentRunController,
+        connectTimeoutMs: Int = 15_000,
+        readTimeoutMs: Int = 30_000
+    ): HttpTextStream = throw ProviderException(
+        code = "GET_UNSUPPORTED",
+        message = "当前网络实现不支持 GET 请求",
+        retryable = false
+    )
 }
 
 object ProviderUrls {
     private const val CHAT_COMPLETIONS_SUFFIX = "/chat/completions"
+    private const val MODELS_SUFFIX = "/models"
 
     fun normalizeChatCompletionsUrl(raw: String): String {
         val trimmed = raw.trim().trimEnd('/')
@@ -36,6 +50,14 @@ object ProviderUrls {
         } else {
             trimmed + CHAT_COMPLETIONS_SUFFIX
         }
+    }
+
+    fun normalizeModelsUrl(raw: String): String {
+        var trimmed = raw.trim().trimEnd('/')
+        if (trimmed.endsWith(CHAT_COMPLETIONS_SUFFIX)) {
+            trimmed = trimmed.removeSuffix(CHAT_COMPLETIONS_SUFFIX).trimEnd('/')
+        }
+        return if (trimmed.endsWith(MODELS_SUFFIX)) trimmed else trimmed + MODELS_SUFFIX
     }
 
     fun validateByokUrl(raw: String): String? {
