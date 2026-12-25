@@ -1,6 +1,6 @@
 # Morph
 
-Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，使用 Kotlin、Jetpack Compose 与 [Miuix](https://github.com/compose-miuix-ui/miuix) `0.9.5-rc06` 构建，界面采用 HyperOS 4 Glass 玻璃设计。
+Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，使用 Kotlin、Jetpack Compose 与 Material 3 Expressive 构建，内置 Google Sans Flex 可变字体与 Monet 动态取色。
 
 ## 使用方式：少选工具，多给文件
 
@@ -21,7 +21,7 @@ Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，�
   - `XLSX → CSV`（多 sheet 自动打包 ZIP，UTF-8 带 BOM 方便 Excel 直接打开；日期等样式数字按原始数值导出）
   - `CSV / TSV → XLSX`（单元格按文本写入，避免长编号精度丢失）
   - `DOCX → TXT / Markdown`（提取段落、标题层级与表格文字，不含嵌入图片与复杂排版）
-- **字幕与歌词**：`SRT / VTT / ASS / LRC / SMI / TTML` 互转，支持 UTF-8 / UTF-16 / GB18030 编码识别并统一输出 UTF-8，可清理样式特效标签。
+- **字幕与歌词**：`SRT / VTT / ASS / LRC / SMI / TTML / MicroDVD (.sub)` 互转，支持 UTF-8 / UTF-16 / GB18030 编码识别并统一输出 UTF-8，可清理样式特效标签。
 - **SVG 矢量工具**：`SVG ↔ SVGZ`、`SVG → 高清 PNG`、`SVG → 矢量 PDF`。
 - **第二批新增**：
   - **电子书**：`EPUB` 读写、`FB2` 读取、`TXT / HTML / Markdown ↔ EPUB`（生成合规 EPUB 2，首条目 STORED mimetype）、无 DRM 的 PalmDOC `MOBI` 提取文本（Huff/CDIC 高级压缩与 DRM 文件不支持）。
@@ -44,7 +44,7 @@ Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，�
 
 ## 界面与构建
 
-- 最低 Android 8.0（API 26），仅 `arm64-v8a`。Android 13+ 启用 Miuix HyperOS 4 毛玻璃，低版本自动降级材质；环境渐变底纹默认关闭（可在设置开启）。
+- 界面为单套 Material 3 Expressive：底栏含「转换 / 换算 / 任务 / 设置」四个 Tab；「换算」默认进入分类首屏，支持长度、面积、体积、重量、温度、速度、压强、功率、进制与时间戳/时间换算；设置页按「外观设置、首页布局、转换与输出、后台与通知、关于」拆分为独立二级页。最低 Android 8.0（API 26），仅 `arm64-v8a`。
 - **不在本机执行 Android/Gradle 构建**：所有编译与单元测试由 GitHub Actions 执行（`Build: Debug`、`Build: Release`、`Build: FFmpeg Prebuilt`）。
 - 内置 FFmpeg 8.0.4 由仓库脚本从官方源码编译为纯 LGPL 独立可执行文件（`libffmpeg_exec.so`，16KB 页对齐、PIE），通过固定 Release 预编译包分发并在 CI 核对 SHA256 后打包。
 - 剩余格式规划与分级见 [`docs/BACKLOG.md`](docs/BACKLOG.md)。
@@ -52,4 +52,4 @@ Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，�
 ## 许可证与第三方组件
 
 - Morph 自身代码与资源：**MIT + NO CLAUDE License (`MITNC-1.0`)**（`LicenseRef-MITNC-1.0`），见 [`LICENSE`](LICENSE)。
-- FFmpeg 二进制：上游 **LGPL-2.1+** 许可不变；LAME（LGPL-2.1+）、Opus/Vorbis/WebP（BSD-3-Clause）、zlib（Zlib License）；Miuix、AndroidSVG 为 **Apache-2.0**。详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+- FFmpeg 二进制：上游 **LGPL-2.1+** 许可不变；LAME（LGPL-2.1+）、Opus/Vorbis/WebP（BSD-3-Clause）、zlib（Zlib License）；AndroidSVG、ZXing 为 **Apache-2.0**，Google Sans Flex 为 **OFL-1.1**。详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。

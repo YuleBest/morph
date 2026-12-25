@@ -1,6 +1,7 @@
 package com.yule.morph.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +18,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SwapVert
@@ -30,8 +33,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,25 +66,41 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneOffset
 
+private data class UnitHubEntry(
+    val id: String,
+    val tabLabel: String,
+    val badge: String,
+    val summary: String
+)
+
 private val UNIT_TABS = listOf(
-    "length" to "长度",
-    "area" to "面积",
-    "volume" to "体积",
-    "weight" to "重量",
-    "temperature" to "温度",
-    "speed" to "速度",
-    "pressure" to "压强",
-    "power" to "功率",
-    "base" to "进制",
-    "ts" to "时间戳"
+    UnitHubEntry("length", "长度", "m", "毫米 / 厘米 / 米 / 千米 / 英寸 / 英尺 / 英里 / 海里 / 市尺"),
+    UnitHubEntry("area", "面积", "m²", "平方米 / 公顷 / 平方公里 / 市亩 / 英亩 / 平方英尺"),
+    UnitHubEntry("volume", "体积", "L", "升 / 毫升 / 立方米 / 美制与英制加仑 / 液量盎司"),
+    UnitHubEntry("weight", "重量", "kg", "克 / 千克 / 吨 / 磅 / 盎司 / 市斤 / 市两 / 克拉"),
+    UnitHubEntry("temperature", "温度", "°C", "摄氏度 / 华氏度 / 开尔文"),
+    UnitHubEntry("speed", "速度", "m/s", "米每秒 / 千米每时 / 英里每时 / 节 / 马赫"),
+    UnitHubEntry("pressure", "压强", "Pa", "帕 / 千帕 / bar / 标准大气压 / mmHg / psi"),
+    UnitHubEntry("power", "功率", "W", "瓦 / 千瓦 / 公制马力 / 英制马力 / 空调 BTU/h"),
+    UnitHubEntry("base", "进制换算", "16", "2 / 8 / 10 / 16 进制同屏结果，支持 2–36 进制与超大整数"),
+    UnitHubEntry("ts", "时间戳与时间", "s", "Unix 秒/毫秒时间戳与日期时间互转，支持本地时区与 UTC")
+)
+
+private val UNIT_HUB_GROUPS = listOf(
+    "物理量换算" to listOf("length", "area", "volume", "weight", "temperature", "speed", "pressure", "power"),
+    "进制与时间" to listOf("base", "ts")
 )
 
 @Composable
-fun UnitsScreen() {
+fun UnitsScreen(isActivePage: Boolean = true) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var selectedCatId by rememberSaveable { mutableStateOf("length") }
+    var selectedCatId by rememberSaveable { mutableStateOf<String?>(null) }
     var inputText by rememberSaveable { mutableStateOf("1") }
+
+    BackHandler(enabled = isActivePage && selectedCatId != null) {
+        selectedCatId = null
+    }
 
     // Base state
     var baseInput by rememberSaveable { mutableStateOf("255") }
@@ -101,26 +123,105 @@ fun UnitsScreen() {
         }
     }
 
-    MaterialPageScaffold(title = "换算") {
+    val currentCatId = selectedCatId
+    if (currentCatId == null) {
+        MaterialPageScaffold(title = "换算", subtitle = "单位换算 · 进制 · 时间戳") {
+            UNIT_HUB_GROUPS.forEach { (groupTitle, ids) ->
+                val entries = ids.mapNotNull { id -> UNIT_TABS.firstOrNull { it.id == id } }
+                item(key = "hub_header_$groupTitle") { M3SectionHeader(title = groupTitle) }
+                items(
+                    items = entries,
+                    key = { "hub_item_${it.id}" }
+                ) { entry ->
+                    val index = entries.indexOf(entry)
+                    Column {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            M3SegmentedItem(
+                                index = index,
+                                count = entries.size,
+                                title = entry.tabLabel,
+                                summary = entry.summary,
+                                onClick = { selectedCatId = entry.id },
+                                leading = {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(end = 4.dp)
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = entry.badge,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontFamily = LocalMonoFontFamily.current,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            maxLines = 1
+                                        )
+                                    }
+                                },
+                                trailing = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            )
+                        }
+                        if (index < entries.lastIndex) {
+                            Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val chipScrollState = rememberScrollState()
+    val selectedChipIndex = UNIT_TABS.indexOfFirst { it.id == currentCatId }.coerceAtLeast(0)
+    val targetScrollPx = with(LocalDensity.current) {
+        ((selectedChipIndex - 1).coerceAtLeast(0) * 96).dp.toPx()
+    }
+    LaunchedEffect(currentCatId, chipScrollState.maxValue) {
+        if (chipScrollState.maxValue > 0) {
+            chipScrollState.scrollTo(targetScrollPx.toInt().coerceAtMost(chipScrollState.maxValue))
+        }
+    }
+    val currentTitle = UNIT_TABS.firstOrNull { it.id == currentCatId }?.tabLabel ?: "换算"
+
+    MaterialPageScaffold(
+        title = currentTitle,
+        onBack = { selectedCatId = null },
+        actions = {
+            TextButton(onClick = { selectedCatId = null }) {
+                Text("全部")
+            }
+        }
+    ) {
         item(key = "cat_chips") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .horizontalScroll(chipScrollState)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                UNIT_TABS.forEach { (id, label) ->
+                UNIT_TABS.forEach { entry ->
                     FilterChip(
-                        selected = selectedCatId == id,
-                        onClick = { selectedCatId = id },
-                        label = { Text(label, maxLines = 1) }
+                        selected = currentCatId == entry.id,
+                        onClick = { selectedCatId = entry.id },
+                        label = { Text(entry.tabLabel, maxLines = 1) }
                     )
                 }
             }
         }
 
-        when (selectedCatId) {
+        when (currentCatId) {
             "base" -> m3BasePanel(
                 input = baseInput,
                 onInputChange = { baseInput = it },
@@ -140,11 +241,11 @@ fun UnitsScreen() {
                 onCopy = copyText
             )
             else -> m3StandardUnitPanel(
-                categoryId = selectedCatId,
+                categoryId = currentCatId,
                 inputText = inputText,
                 onInputChange = { inputText = it },
                 pairs = unitPairs.value,
-                onPairChange = { pair -> unitPairs.value = unitPairs.value + (selectedCatId to pair) },
+                onPairChange = { pair -> unitPairs.value = unitPairs.value + (currentCatId to pair) },
                 onOpenPicker = { pickerRequest = it },
                 onCopy = copyText
             )

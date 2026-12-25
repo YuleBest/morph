@@ -9,11 +9,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.yule.morph.BuildConfig
@@ -93,7 +95,11 @@ internal fun outputDirSummary(uri: String?): String =
     else "自定义：" + (Uri.parse(uri).lastPathSegment ?: uri)
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(isActivePage: Boolean = true) {
+    var openSection by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = isActivePage && openSection != null) {
+        openSection = null
+    }
     val context = LocalContext.current
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
     val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
@@ -266,7 +272,13 @@ fun SettingsScreen() {
         )
     }
 
-    SettingsMaterial(state = state, actions = actions)
+    SettingsMaterial(
+        state = state,
+        actions = actions,
+        section = openSection,
+        onOpenSection = { openSection = it },
+        onBack = { openSection = null }
+    )
 
     AppOptionSheet(request = pickerRequest, onDismiss = { pickerRequest = null })
 }

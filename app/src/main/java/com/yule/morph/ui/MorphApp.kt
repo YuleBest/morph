@@ -208,9 +208,9 @@ private fun MainTabsScaffold(
                         onNavigateToConvert = onNavigateToConvert,
                         onShowMessage = onShowMessage
                     )
-                    MorphTab.UNIT -> UnitsScreen()
+                    MorphTab.UNIT -> UnitsScreen(isActivePage = pagerState.currentPage == page)
                     MorphTab.TASKS -> TasksScreen()
-                    MorphTab.SETTINGS -> SettingsScreen()
+                    MorphTab.SETTINGS -> SettingsScreen(isActivePage = pagerState.currentPage == page)
                 }
             }
         }
