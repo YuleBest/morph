@@ -3,6 +3,9 @@ package com.yule.morph.agent.tools
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.yule.morph.agent.core.AgentToolEnv
@@ -12,15 +15,17 @@ import com.yule.morph.agent.core.SessionFileEntry
 import com.yule.morph.conversion.SourceFormat
 import com.yule.morph.conversion.TargetCatalog
 import com.yule.morph.data.SettingsRepository
+import com.yule.morph.job.ConversionMode
 import com.yule.morph.job.ConversionTask
 import com.yule.morph.job.InputInspector
+import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
-import com.yule.morph.job.formatFilterTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -63,16 +68,12 @@ class AndroidAgentToolEnv(
                     put("detectedFormat", detected.format.name)
                     put("detectedLabel", detected.format.label)
                     put("detectedByContentHeader", detected.byContent)
-                    put("family", detected.format.family.name)
                     put("recommendedPresetIds", buildJsonArray { recommended.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.id)) } })
                     put("compatiblePresetCount", compatible.size)
-                    put("compatiblePresetsSample", buildJsonArray {
-                        compatible.take(30).forEach { p ->
-                            add(buildJsonObject {
-                                put("id", p.id)
-                                put("label", p.label)
-                                put("shortName", p.shortName)
-                            })
+                    // Compact full list of compatible presets: "id: 短名" strings are tiny and avoid a second lookup
+                    put("compatiblePresets", buildJsonArray {
+                        compatible.take(70).forEach { p ->
+                            add(kotlinx.serialization.json.JsonPrimitive("${p.id}（${p.shortName}·${p.label}）"))
                         }
                     })
                 }
@@ -84,6 +85,7 @@ class AndroidAgentToolEnv(
             if (missingIds.isNotEmpty()) {
                 put("missingFileIds", buildJsonArray { missingIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
             }
+            put("hint", "compatiblePresets 已列出全部兼容预设（id（短名·中文名））。需要确认质量/码率等参数或多文件合一规则时，用 get_preset_schema 批量查这些 id 的 optionsNotes 与 multiFileBehavior。")
         }.toString()
     }
 
@@ -97,6 +99,12 @@ class AndroidAgentToolEnv(
     override fun findTasksByIds(taskIds: List<String>): List<ConversionTask> {
         val set = taskIds.toSet()
         return TaskQueueRepository.tasks.value.filter { it.id in set }
+    }
+
+    override fun recentTasks(limit: Int): List<ConversionTask> = TaskQueueRepository.tasks.value.take(limit)
+
+    override fun cancelTasks(taskIds: List<String>) {
+        taskIds.forEach { id -> TaskQueueRepository.cancelTask(id) }
     }
 
     override suspend fun submitJobs(tasks: List<ConversionTask>, humanSummary: String): EnvSubmitResult {
@@ -128,7 +136,8 @@ class AndroidAgentToolEnv(
             put("ok", true)
             put("enqueuedCount", tasks.size)
             put("taskIds", buildJsonArray { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
-            put("message", "任务已成功进入后台队列。请紧接着调用 await_tasks 传入这些 taskIds 等待执行完成并获取产物路径。")
+            put("appliedTasks", JsonArray(tasks.map { TaskToolSupport.statusJson(it) }))
+            put("message", "任务已进入后台队列。appliedTasks 里的 appliedOptions 是本次实际生效的默认/指定参数，向用户汇报参数时请以此为准。请接着调用 await_tasks 等待完成并获取产物与体积变化。")
         }.toString()
         return EnvSubmitResult(
             payloadJson = payload,
@@ -151,8 +160,13 @@ class AndroidAgentToolEnv(
         val timedOut = finishedSnapshot == null
         val current = TaskQueueRepository.tasks.value.associateBy { it.id }
         val items = distinctIds.mapNotNull { current[it] }
-        val okCount = items.count { it.status == com.yule.morph.job.JobStatus.SUCCEEDED }
-        val failCount = items.count { it.status == com.yule.morph.job.JobStatus.FAILED }
+        val okCount = items.count { it.status == JobStatus.SUCCEEDED }
+        val failCount = items.count { it.status == JobStatus.FAILED }
+
+        val taskJsons = items.map { t ->
+            val mediaInfo = if (t.status == JobStatus.SUCCEEDED) probeOutputInfo(t) else null
+            TaskToolSupport.statusJson(t, mediaInfo)
+        }
 
         val payload = buildJsonObject {
             put("ok", true)
@@ -161,26 +175,13 @@ class AndroidAgentToolEnv(
             put("allSucceeded", !timedOut && items.size == distinctIds.size && okCount == items.size)
             put("succeededCount", okCount)
             put("failedCount", failCount)
-            put("tasks", buildJsonArray {
-                items.forEach { t ->
-                    add(buildJsonObject {
-                        put("taskId", t.id)
-                        put("outputName", t.outputBaseName)
-                        put("format", t.formatFilterTag())
-                        put("status", t.status.name)
-                        put("progressPercent", (t.progress * 100).toInt())
-                        if (t.outputDisplayPath != null) put("outputDisplayPath", t.outputDisplayPath)
-                        if (t.outputSizeBytes != null) put("outputSizeBytes", t.outputSizeBytes)
-                        if (t.errorMessage != null) put("errorMessage", t.errorMessage)
-                    })
-                }
-            })
+            put("tasks", JsonArray(taskJsons))
             put(
                 "hint",
                 when {
-                    timedOut -> "部分任务仍在后台执行。请告知用户任务继续在后台进行，可到「任务」页查看实时进度；不要反复频繁调用本工具。"
-                    failCount > 0 -> "部分任务失败，请根据 errorMessage 用通俗中文向用户解释失败原因，并给出下一步建议；不要对相同原因盲目重试。"
-                    else -> "全部任务已完成。请向用户简要总结交付了什么格式、共几个文件，并提示可直接点击本卡片下方的打开/分享按钮。产物已保存在用户设备本地。"
+                    timedOut -> "部分任务仍在后台执行。请告知用户任务继续在后台进行，之后可用 get_task_status 或让用户到「任务」页查看；不要反复频繁调用本工具，也不要交付未完成文件。"
+                    failCount > 0 -> "部分任务失败，请根据 errorMessage 用通俗中文向用户解释失败原因，并给出下一步建议；不要对相同原因盲目重试。可用 deliver_files 只交付其中成功的任务。"
+                    else -> "全部任务已完成。下一步请调用 deliver_files 传入要交付给用户的成功 taskIds（剔除中途失败重试的废任务），然后简要汇报实际生效参数与结果。若体积增大（如 GIF），结合 appliedOptions 解释原因并给出下次缩小建议（如降低 gifMaxDim 或 gifFps）。"
                 }
             )
         }.toString()
@@ -191,6 +192,38 @@ class AndroidAgentToolEnv(
             else -> "全部 ${okCount} 个任务已完成"
         }
         return EnvAwaitResult(payload, summary)
+    }
+
+    private fun probeOutputInfo(task: ConversionTask): String? {
+        val uriStr = task.outputUri ?: return null
+        return runCatching {
+            val uri = Uri.parse(uriStr)
+            when (task.mode) {
+                ConversionMode.IMAGE -> {
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                    if (opts.outWidth > 0 && opts.outHeight > 0) "尺寸 ${opts.outWidth}×${opts.outHeight} 像素" else null
+                }
+                ConversionMode.AUDIO, ConversionMode.AUDIO_TOOL, ConversionMode.VIDEO_TO_GIF, ConversionMode.GIF_TO_WEBP -> {
+                    val mmr = MediaMetadataRetriever()
+                    try {
+                        mmr.setDataSource(appContext, uri)
+                        val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                        val bitrateBps = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
+                        buildString {
+                            durMs?.let { append("时长 %.2f 秒".format(java.util.Locale.US, it / 1000.0)) }
+                            bitrateBps?.takeIf { it > 0 }?.let {
+                                if (isNotEmpty()) append("，")
+                                append("平均码率约 ${it / 1000} kbps")
+                            }
+                        }.ifBlank { null }
+                    } finally {
+                        mmr.release()
+                    }
+                }
+                else -> null
+            }
+        }.getOrNull()
     }
 
     private fun formatSize(bytes: Long): String = when {

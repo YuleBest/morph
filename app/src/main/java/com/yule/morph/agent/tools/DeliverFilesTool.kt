@@ -177,7 +177,8 @@ data class SessionDeliveryState(
 fun findLatestDelivery(messages: List<ChatMessage>): SessionDeliveryState? {
     for (msg in messages.asReversed()) {
         val part = msg.toolParts.lastOrNull { it.toolName == "deliver_files" && it.isSettled } ?: continue
-        val root = runCatching { deliveryJson.parseToJsonElement(part.outputJson ?: return@lastOrNull) as? JsonObject }.getOrNull() ?: continue
+        val outStr = part.outputJson ?: continue
+        val root = runCatching { deliveryJson.parseToJsonElement(outStr) as? JsonObject }.getOrNull() ?: continue
         if (root["ok"]?.jsonPrimitive?.booleanOrNull != true) continue
         val arr = root["deliveries"] as? JsonArray ?: continue
         val items = arr.mapNotNull { el ->

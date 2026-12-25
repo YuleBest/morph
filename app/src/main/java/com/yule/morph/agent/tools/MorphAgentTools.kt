@@ -23,7 +23,7 @@ fun createMorphAgentTools(autoApproveProvider: () -> Boolean = { false }): List<
     InspectFilesTool(),
     GetPresetSchemaTool(),
     SearchPresetsTool(),
-    UnitConvertTool(),
+    EnhancedUnitConvertTool(),
     ConvertBaseTool(),
     ConvertTimestampTool(),
     ValidatePlanTool(),
@@ -31,7 +31,9 @@ fun createMorphAgentTools(autoApproveProvider: () -> Boolean = { false }): List<
     AwaitTasksTool(),
     AskUserTool(),
     CalculateTool(),
-    DeliverFilesTool()
+    DeliverFilesTool(),
+    GetTaskStatusTool(),
+    CancelTasksTool()
 )
 
 private fun toolJson(block: JsonObjectBuilder.() -> Unit): String = buildJsonObject(block).toString()
@@ -173,6 +175,11 @@ internal class GetPresetSchemaTool : AgentTool {
                     put("shortName", p.shortName)
                     put("description", p.description)
                     put("combineInputs", p.combineInputs)
+                    put("multiFileBehavior", when {
+                        p.combineInputs -> "多文件合一：同一项 fileIds 传多个文件，合并生成 1 个输出（文件顺序按 fileIds 顺序）"
+                        p.mode.multiInput -> "多文件批处理：按预设规则处理多个输入"
+                        else -> "单文件独立转换：同一项 fileIds 传多个文件会各自单独转换，每个文件生成 1 个输出"
+                    })
                     put("minInputs", PresetOptionsSpec.minInputCount(p))
                     put("targetToken", p.targetToken)
                     put("optionsNotes", PresetOptionsSpec.schemaNotes(p))
@@ -238,84 +245,6 @@ internal class SearchPresetsTool : AgentTool {
         }
         val summary = if (query.isBlank()) "常用预设 ${results.size} 个" else "找到 ${results.size} 个匹配「$query」的预设"
         return ToolOutput(payload, summary)
-    }
-}
-
-internal class UnitConvertTool : AgentTool {
-    override val name: String = "unit_convert"
-    override val description: String =
-        "单位换算（长度、面积、体积、重量、温度、速度、压强、功率），支持小数与负数。"
-
-    override fun parametersSchema(): JsonObject = buildJsonObject {
-        put("type", "object")
-        put("properties", buildJsonObject {
-            put("category", buildJsonObject {
-                put("type", "string")
-                put("enum", buildJsonArray {
-                    listOf("length", "area", "volume", "weight", "temperature", "speed", "pressure", "power")
-                        .forEach { add(JsonPrimitive(it)) }
-                })
-                put("description", "单位分类 id")
-            })
-            put("value", stringProp("十进制数字字符串，如 1.5 或 -40"))
-            put("fromUnit", stringProp("源单位 id，如 m、km、in、cm；温度使用 c/f/k"))
-            put("toUnit", stringProp("目标单位 id，如 cm、ft；温度使用 c/f/k"))
-        })
-        put("required", requiredArray("category", "value", "fromUnit", "toUnit"))
-    }
-
-    override suspend fun execute(arguments: JsonObject, env: AgentToolEnv): ToolOutput {
-        val category = arguments.str("category").orEmpty()
-        val valueText = arguments.str("value").orEmpty()
-        val fromUnit = arguments.str("fromUnit").orEmpty()
-        val toUnit = arguments.str("toUnit").orEmpty()
-        val value = valueText.toBigDecimalOrNull()
-        if (value == null) {
-            return ToolOutput(
-                payloadJson = toolJson {
-                    put("ok", false)
-                    put("code", "INVALID_NUMBER")
-                    put("message", "value 必须是合法数字字符串，如 1.5 或 -40")
-                },
-                summary = "数值格式不正确"
-            )
-        }
-        val firstAttempt = runCatching { UnitConverter.convertBig(category, value, fromUnit, toUnit) }
-        val result = firstAttempt.getOrElse {
-            runCatching {
-                UnitConverter.convertBig(category, value, fromUnit.lowercase(), toUnit.lowercase())
-            }.getOrNull()
-        }
-        if (result == null) {
-            val cat = UnitConverter.categoryById(category)
-            val message = if (cat == null) {
-                val categories = UnitConverter.standardCategories.joinToString("、") { "${it.id}(${it.label})" }
-                "未知的单位类别：$category。可用分类：$categories"
-            } else {
-                val units = cat.items.joinToString("、") { it.id }
-                val reason = firstAttempt.exceptionOrNull()?.message ?: "转换失败"
-                "$reason。${cat.label}（${cat.id}）可用单位 id：$units"
-            }
-            return ToolOutput(
-                payloadJson = toolJson {
-                    put("ok", false)
-                    put("code", "UNIT_ERROR")
-                    put("message", message)
-                },
-                summary = "单位转换失败"
-            )
-        }
-        val formatted = UnitConverter.formatDecimal(result, 12)
-        val payload = toolJson {
-            put("ok", true)
-            put("category", category)
-            put("value", valueText)
-            put("fromUnit", fromUnit)
-            put("toUnit", toUnit)
-            put("result", formatted)
-            put("resultNumber", result.toPlainString())
-        }
-        return ToolOutput(payload, "$valueText $fromUnit = $formatted $toUnit")
     }
 }
 

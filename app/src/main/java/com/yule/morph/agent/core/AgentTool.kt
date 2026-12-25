@@ -36,6 +36,8 @@ interface AgentToolEnv {
     suspend fun inspectFilesJson(fileIds: List<String>): String
     suspend fun detectSourceFormat(fileId: String): SourceFormat?
     fun findTasksByIds(taskIds: List<String>): List<ConversionTask> = emptyList()
+    fun recentTasks(limit: Int): List<ConversionTask> = emptyList()
+    fun cancelTasks(taskIds: List<String>) = Unit
     suspend fun submitJobs(tasks: List<ConversionTask>, humanSummary: String): EnvSubmitResult
     suspend fun awaitTasks(taskIds: List<String>, timeoutMs: Long): EnvAwaitResult
 }

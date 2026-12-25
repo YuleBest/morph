@@ -420,6 +420,7 @@ private fun MessageBubble(
     onOpenTasks: () -> Unit
 ) {
     val manager = AgentSessionManager.get()
+    val context = LocalContext.current
     if (message.role == MessageRole.USER) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Box(
