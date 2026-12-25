@@ -23,9 +23,8 @@
 
 - 远端仓库：`https://github.com/YuleBest/morph`（公开仓库），默认分支 `main`。
 - 应用包名（`applicationId`）与 Kotlin 根包名均为 **`com.yule.morph`**。
-- 技术栈：Kotlin `2.5.0`、AGP `9.4.1`、Gradle wrapper（见 `gradle/wrapper/gradle-wrapper.properties`）、JVM 21、Compose `1.13.0`、`compileSdk 37.2`（`release(37) { minorApiLevel = 2 }`）、`targetSdk 37`、`minSdk 26`、Miuix **`0.9.5-rc06`**（HyperOS 4 Glass：`miuix-glass` + `miuix-blur` + `miuix-squircle`）。
-- `miuix-blur` 要求 API 33，Manifest 已声明 `tools:overrideLibrary="top.yukonga.miuix.kmp.blur"`；UI 必须用 `isRuntimeShaderSupported()` 控制毛玻璃启用，低版本自动回退标准材质，不得让 API 26–32 崩溃。
-- **纯本地离线**：Morph 自身不得声明 `INTERNET` 权限，不上传用户文件。文件选择用 Photo Picker / SAF，不申请多余存储权限（API 26–28 旧存储兼容除外）。
+- 技术栈：Kotlin `2.5.0`、AGP `9.4.1`、Gradle wrapper（见 `gradle/wrapper/gradle-wrapper.properties`）、JVM 21、Compose `1.13.0`（单套 **Material 3 Expressive** 界面，Miuix 已彻底移除）、`compileSdk 37.2`（`release(37) { minorApiLevel = 2 }`）、`targetSdk 37`、`minSdk 26`。
+- **支持纯离线使用（默认本地离线，BYOK AI 可选联网）**：Manifest 声明 `INTERNET` 权限**仅供用户主动发起的 BYOK AI 助手功能**连接其自配的 OpenAI 兼容接口；本地文件格式转换、压缩解压与单位换算必须 100% 离线运行、不上传用户文件，不加统计/广告/崩溃上报/自动检查更新，网络客户端只允许存在于 `agent` 模块内（由 OkHttp 实现）。API Key 必须用 Android Keystore 加密存储，禁止明文落盘或写日志。文件选择用 Photo Picker / SAF，不申请多余存储权限（API 26–28 旧存储兼容除外）。
 
 ## 4. ABI、FFmpeg 与 CI 规则
 

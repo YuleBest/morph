@@ -1,0 +1,51 @@
+package com.yule.morph.agent.core
+
+import com.yule.morph.conversion.SourceFormat
+import com.yule.morph.job.ConversionTask
+import com.yule.morph.job.InputFileInfo
+import kotlinx.serialization.json.JsonObject
+
+data class ToolOutput(
+    val payloadJson: String, // JSON string returned to the model as role=tool content
+    val summary: String, // concise human-readable summary shown in chat UI card
+    val taskIds: List<String> = emptyList()
+)
+
+data class SessionFileEntry(
+    val fileId: String,
+    val input: InputFileInfo,
+    val knownFormat: String? = null
+)
+
+data class EnvSubmitResult(
+    val payloadJson: String,
+    val summary: String,
+    val taskIds: List<String>
+)
+
+data class EnvAwaitResult(
+    val payloadJson: String,
+    val summary: String
+)
+
+/**
+ * Bridge from pure/JVM tool logic to Android file inspection, conversion queue and task progress.
+ */
+interface AgentToolEnv {
+    fun sessionFiles(): List<SessionFileEntry>
+    suspend fun inspectFilesJson(fileIds: List<String>): String
+    suspend fun detectSourceFormat(fileId: String): SourceFormat?
+    suspend fun submitJobs(tasks: List<ConversionTask>, humanSummary: String): EnvSubmitResult
+    suspend fun awaitTasks(taskIds: List<String>, timeoutMs: Long): EnvAwaitResult
+}
+
+interface AgentTool {
+    val name: String
+    val description: String
+    val systemPromptHint: String get() = ""
+
+    fun parametersSchema(): JsonObject
+    fun spec(): ToolSpec = ToolSpec(name = name, description = description, parameters = parametersSchema().toString())
+    fun needsApproval(arguments: JsonObject): Boolean = false
+    suspend fun execute(arguments: JsonObject, env: AgentToolEnv): ToolOutput
+}

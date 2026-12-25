@@ -293,6 +293,47 @@ private fun LazyListScope.m3FeaturesBlock(
     state: HomeUiState,
     actions: HomeActions
 ) {
+    item(key = "ai_agent_features_card") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .clickable(onClick = actions.onOpenAgent)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "AI",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("AI 助手 · 一句话完成转换与换算", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "BYOK 自备密钥 · 自动识别格式、挑预设填参数、后台执行并交付文件",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
     state.groups.forEach { group ->
         item(key = "group_header_${group.title}") { M3SectionHeader(title = group.title) }
         itemsIndexed(group.items, key = { _, entry -> "grp_${group.title}_${entry.title}" }) { index, entry ->

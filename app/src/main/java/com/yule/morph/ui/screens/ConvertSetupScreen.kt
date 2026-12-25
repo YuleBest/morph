@@ -30,6 +30,8 @@ import com.yule.morph.job.InputInspector
 import com.yule.morph.job.PdfParams
 import com.yule.morph.job.SubtitleParams
 import com.yule.morph.job.TaskQueueRepository
+import com.yule.morph.job.TaskOptions
+import com.yule.morph.job.ConversionTaskFactory
 import com.yule.morph.job.VectorParams
 import com.yule.morph.job.VideoMediaParams
 import com.yule.morph.ui.components.AppOptionSheet
@@ -563,54 +565,30 @@ fun ConvertSetupScreen(
                     onShowMessage("合成 GIF 至少需要 2 张图片")
                     return@SetupActions
                 }
-                val baseAudio = AudioParams(
-                    format = AudioOutputFormat.MP3, bitrate = audioBitrate, sampleRate = audioSampleRate, channels = audioChannels
+                val taskOptions = TaskOptions(
+                    bitrate = audioBitrate, sampleRate = audioSampleRate, channels = audioChannels,
+                    quality = imageQuality, maxDimension = imageMaxDim,
+                    gifFps = gifFps, gifMaxDim = gifMaxDim, gifLoop = gifLoop,
+                    gifExportJpeg = gifExportJpeg, gifFrameQuality = gifFrameQuality,
+                    vidFps = vidFps, vidMaxDim = vidMaxDim, vidLoop = vidLoop,
+                    vidExtractFps = vidExtractFps, vidFrameJpeg = vidFrameJpeg, vidFrameQuality = vidFrameQuality,
+                    pdfPageRange = pdfPageRange, pdfRenderW = pdfRenderW, pdfSaveAsZip = pdfSaveAsZip,
+                    pdfA4 = pdfA4, pdfMargin = pdfMargin, pdfRotateDeg = pdfRotateDeg, pdfSplitPages = pdfSplitPages,
+                    subtitleStrip = subtitleStrip, subtitleFps = subtitleFps,
+                    vectorWidth = vectorWidth, vectorA4 = vectorA4,
+                    archivePassword = archivePassword,
+                    audioToolSpeed = audioToolSpeed, audioTrimStart = audioTrimStart, audioTrimEnd = audioTrimEnd,
+                    audioGainDb = audioGainDb, fadeInSec = fadeInSec, fadeOutSec = fadeOutSec,
+                    qrText = qrText
                 )
-                val baseImage = ImageParams(ImageOutputFormat.JPG, imageQuality, imageMaxDim)
-                val baseGif = GifParams(gifMaxDim, gifFps, gifLoop, gifFrameQuality, gifExportJpeg)
-                val baseVideo = VideoMediaParams(vidFps, vidMaxDim, vidLoop, vidExtractFps, vidFrameJpeg, vidFrameQuality)
-                val basePdf = PdfParams(
-                    pageRange = pdfPageRange, renderWidthPx = pdfRenderW, jpgOutput = preset.targetToken == "jpg",
-                    saveAsZip = pdfSaveAsZip, a4Page = pdfA4, marginPreset = pdfMargin,
-                    rotationDegrees = pdfRotateDeg, splitPages = pdfSplitPages
+
+                val tasks = ConversionTaskFactory.createTasks(
+                    preset = preset,
+                    inputs = inputs,
+                    options = taskOptions,
+                    presetForFile = { uri -> presetForFile(uri) },
+                    manualOverrides = manualOverrides
                 )
-                val subP = SubtitleParams(subtitleStrip, subtitleFps)
-                val vecP = VectorParams(vectorWidth, vectorA4)
-                val arcP = ArchiveParams(archivePassword)
-
-                fun taskFor(info: InputFileInfo, p: TargetPreset, allInputs: List<InputFileInfo>): ConversionTask {
-                    val af = runCatching { AudioOutputFormat.valueOf(p.targetToken) }.getOrDefault(AudioOutputFormat.MP3)
-                    val imf = if (p.mode == ConversionMode.GIF_TO_WEBP) ImageOutputFormat.WEBP
-                    else runCatching { ImageOutputFormat.valueOf(p.targetToken) }.getOrDefault(ImageOutputFormat.JPG)
-                    return ConversionTask(
-                        mode = p.mode,
-                        inputs = allInputs,
-                        outputBaseName = if (p.combineInputs) {
-                            if (p.mode == ConversionMode.ARCHIVE_PACK) "${allInputs.first().baseName}_打包" else allInputs.first().baseName
-                        } else info.baseName,
-                        audioParams = baseAudio.copy(format = af),
-                        imageParams = baseImage.copy(format = imf),
-                        gifParams = baseGif,
-                        videoParams = baseVideo,
-                        pdfParams = basePdf.copy(jpgOutput = p.targetToken == "jpg"),
-                        subtitleParams = subP,
-                        vectorParams = vecP,
-                        archiveParams = arcP,
-                        audioToolParams = AudioToolParams(
-                            speed = audioToolSpeed, startTime = audioTrimStart, endTime = audioTrimEnd,
-                            gainDb = audioGainDb, fadeInSec = fadeInSec, fadeOutSec = fadeOutSec
-                        ),
-                        qrText = qrText,
-                        targetToken = p.targetToken,
-                        forcedSourceFormat = manualOverrides[info.uri]
-                    )
-                }
-
-                val tasks = if (preset.combineInputs) {
-                    listOf(taskFor(inputs.first(), preset, inputs))
-                } else {
-                    inputs.map { info -> taskFor(info, presetForFile(info.uri), listOf(info)) }
-                }
 
                 storageGate {
                     TaskQueueRepository.enqueue(tasks)

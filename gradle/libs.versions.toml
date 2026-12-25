@@ -21,6 +21,7 @@ junrar = "7.5.5"
 commonmark = "0.33.0"
 jsoup = "1.24.1"
 snakeyaml = "2.7"
+okhttp = "4.12.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -51,6 +52,7 @@ junrar = { group = "com.github.junrar", name = "junrar", version.ref = "junrar" 
 commonmark = { group = "org.commonmark", name = "commonmark", version.ref = "commonmark" }
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 snakeyaml = { group = "org.yaml", name = "snakeyaml", version.ref = "snakeyaml" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

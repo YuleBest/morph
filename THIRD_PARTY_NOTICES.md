@@ -14,7 +14,7 @@ Morph 应用自身代码依据根目录 `LICENSE`（MIT + NO CLAUDE License, `MI
   - libwebp：BSD 3-Clause
   - zlib：Zlib License
 
-## Java 第三方库（离线本地处理）
+## Java 第三方库（本地处理与可选 BYOK 联网）
 
 - **AndroidX Compose Material 3 / Material Icons**（`androidx.compose.material3:material3`、`androidx.compose.material:material-icons-extended`，Material 3 Expressive 界面主题）：Apache License 2.0
 - **MaterialKolor**（`com.materialkolor:material-color-utilities:6.1.0`，Material 种子色色板计算）：MIT License + 上游 Material Color Utilities Apache License 2.0 — https://github.com/jordond/materialkolor
@@ -30,3 +30,4 @@ Morph 应用自身代码依据根目录 `LICENSE`（MIT + NO CLAUDE License, `MI
 - **kotlinx.serialization**：Apache License 2.0
 - **Google Sans Flex**（内置可变字体文件 `app/src/main/res/font/google_sans_flex.ttf`，来自 Google Fonts 官方仓库 `ofl/googlesansflex`，未修改原版 TTF；许可证文本随包置于 `assets/fonts/GoogleSansFlex-OFL.txt`）：**SIL Open Font License 1.1** — https://github.com/google/fonts/tree/main/ofl/googlesansflex
 - **ZXing Core**（`com.google.zxing:core:3.5.3`，用于本地二维码生成与图片识码，纯 Java 无联网）：Apache License 2.0 — https://github.com/zxing/zxing
+- **OkHttp**（`com.squareup.okhttp3:okhttp:4.12.0`，仅用于可选 BYOK AI 助手连接用户自配的模型接口）及其传递依赖 **Okio**：Apache License 2.0 — https://square.github.io/okhttp/

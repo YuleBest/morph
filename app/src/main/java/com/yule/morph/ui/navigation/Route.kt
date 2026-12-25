@@ -11,6 +11,9 @@ sealed interface Route {
     data object Main : Route
 
     @Serializable
+    data object AgentChat : Route
+
+    @Serializable
     data class ConvertSetup(
         val targetPresetId: String,
         val inputs: List<InputFileInfo>

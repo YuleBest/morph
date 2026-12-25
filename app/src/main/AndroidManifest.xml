@@ -3,7 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
 
-    <!-- Purely offline converter: INTERNET permission is intentionally not declared. -->
+    <!-- Offline-first: local conversion works fully offline. INTERNET is used solely by the optional user-configured BYOK AI agent. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -48,6 +50,11 @@
 
         <service
             android:name=".service.ConversionForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".agent.service.AgentRunForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

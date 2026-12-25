@@ -171,13 +171,15 @@ internal class HomeActions(
     val onPickFiles: () -> Unit,
     val onPickPhotos: () -> Unit,
     val onOpenPreset: (String) -> Unit,
-    val onToggleFavorite: (String) -> Unit
+    val onToggleFavorite: (String) -> Unit,
+    val onOpenAgent: () -> Unit = {}
 )
 
 @Composable
 fun HomeScreen(
     onNavigateToConvert: (String, List<InputFileInfo>) -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onOpenAgent: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -227,7 +229,7 @@ fun HomeScreen(
         favoriteEntries = favoriteEntries,
         blocks = homeBlocks
     )
-    val actions = remember(generalPicker, photoPicker, onNavigateToConvert) {
+    val actions = remember(generalPicker, photoPicker, onNavigateToConvert, onOpenAgent) {
         HomeActions(
             onQueryChange = { query = it },
             onPickFiles = {
@@ -241,7 +243,8 @@ fun HomeScreen(
                 pendingTag = "PRESET:$presetId"
                 generalPicker.launch(arrayOf("*/*"))
             },
-            onToggleFavorite = { title -> SettingsRepository.toggleFavoriteTool(title) }
+            onToggleFavorite = { title -> SettingsRepository.toggleFavoriteTool(title) },
+            onOpenAgent = onOpenAgent
         )
     }
 

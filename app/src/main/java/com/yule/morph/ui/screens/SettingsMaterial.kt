@@ -42,6 +42,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,7 @@ internal const val SETTINGS_SECTION_HOME_LAYOUT = "home_layout"
 internal const val SETTINGS_SECTION_CONVERT = "convert"
 internal const val SETTINGS_SECTION_BACKGROUND = "background"
 internal const val SETTINGS_SECTION_ABOUT = "about"
+internal const val SETTINGS_SECTION_AI = "ai_settings"
 
 @Composable
 internal fun SettingsMaterial(
@@ -68,7 +71,8 @@ internal fun SettingsMaterial(
     actions: SettingsActions,
     section: String?,
     onOpenSection: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenAgent: () -> Unit = {}
 ) {
     AnimatedContent(
         targetState = section,
@@ -100,6 +104,9 @@ internal fun SettingsMaterial(
             SETTINGS_SECTION_BACKGROUND -> MaterialPageScaffold(title = "后台与通知", onBack = onBack) {
                 settingsBackgroundItems(state, actions)
                 settingsNotifyItems(state, actions)
+            }
+            SETTINGS_SECTION_AI -> MaterialPageScaffold(title = "AI 助手（BYOK）", onBack = onBack) {
+                item(key = "ai_settings_panel") { AiSettingsPanel(onOpenAgent = onOpenAgent) }
             }
             SETTINGS_SECTION_ABOUT -> MaterialPageScaffold(title = "关于 Morph", onBack = onBack) {
                 settingsAboutItems(state)
@@ -148,6 +155,17 @@ private fun SettingsRootMaterial(
                     Triple("转换与输出", "并发 ${state.taskConcurrency} 个 · $outputLabel", SETTINGS_SECTION_CONVERT),
                     Triple("后台与通知", "$batteryLabel · $liveLabel", SETTINGS_SECTION_BACKGROUND)
                 ),
+                onOpenSection = onOpenSection
+            )
+        }
+
+        item(key = "root_ai_header") { M3SectionHeader("AI 助手") }
+        item(key = "root_ai_group") {
+            val hasKey by com.yule.morph.agent.data.AiSettingsRepository.hasApiKey.collectAsState()
+            val aiModel by com.yule.morph.agent.data.AiSettingsRepository.model.collectAsState()
+            val summary = if (hasKey) "已配置密钥 · 当前模型 $aiModel" else "BYOK 自备密钥 · 不用 AI 时完全离线，零联网"
+            SettingsNavGroup(
+                entries = listOf(Triple("AI 助手（BYOK）", summary, SETTINGS_SECTION_AI)),
                 onOpenSection = onOpenSection
             )
         }
@@ -575,13 +593,13 @@ private fun LazyListScope.settingsAboutItems(state: SettingsUiState) {
                 index = 1,
                 count = 3,
                 title = "开源许可",
-                summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · Google Sans Flex OFL-1.1 · ZXing Apache-2.0"
+                summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · Google Sans Flex OFL-1.1 · ZXing / OkHttp Apache-2.0"
             )
             M3SegmentedItem(
                 index = 2,
                 count = 3,
-                title = "纯本地离线运行",
-                summary = "不声明联网权限、不上传文件；文件转换与单位换算均在本机完成"
+                title = "支持纯离线使用",
+                summary = "本地转换与单位换算 100% 离线、不上传文件；AI 助手为可选 BYOK 联网功能，只连你自配的接口"
             )
         }
     }

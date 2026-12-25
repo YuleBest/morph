@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,7 @@ internal data class SettingsUiState(
     val homeBlocks: List<HomeBlock>
 ) {
     val versionSummary: String =
-        "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · arm64-v8a · 纯本地离线"
+        "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · arm64-v8a · 支持纯离线"
 }
 
 internal class SettingsActions(
@@ -95,8 +96,19 @@ internal fun outputDirSummary(uri: String?): String =
     else "自定义：" + (Uri.parse(uri).lastPathSegment ?: uri)
 
 @Composable
-fun SettingsScreen(isActivePage: Boolean = true) {
+fun SettingsScreen(
+    isActivePage: Boolean = true,
+    requestedSection: String? = null,
+    onRequestedSectionConsumed: () -> Unit = {},
+    onOpenAgent: () -> Unit = {}
+) {
     var openSection by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(requestedSection) {
+        if (!requestedSection.isNullOrBlank()) {
+            openSection = requestedSection
+            onRequestedSectionConsumed()
+        }
+    }
     BackHandler(enabled = isActivePage && openSection != null) {
         openSection = null
     }
@@ -277,7 +289,8 @@ fun SettingsScreen(isActivePage: Boolean = true) {
         actions = actions,
         section = openSection,
         onOpenSection = { openSection = it },
-        onBack = { openSection = null }
+        onBack = { openSection = null },
+        onOpenAgent = onOpenAgent
     )
 
     AppOptionSheet(request = pickerRequest, onDismiss = { pickerRequest = null })

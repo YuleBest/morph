@@ -46,6 +46,8 @@ import com.yule.morph.ui.navigation.Route
 import com.yule.morph.ui.navigation.routeSaver
 import com.yule.morph.ui.screens.ConvertSetupScreen
 import com.yule.morph.ui.screens.HomeScreen
+import com.yule.morph.ui.screens.AgentChatScreen
+import com.yule.morph.ui.screens.SETTINGS_SECTION_AI
 import com.yule.morph.ui.screens.SettingsScreen
 import com.yule.morph.ui.screens.TasksScreen
 import com.yule.morph.ui.screens.UnitsScreen
@@ -90,7 +92,8 @@ fun MorphApp() {
             { msg -> mainHandler.post { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() } }
         }
 
-        BackHandler(enabled = currentRoute is Route.ConvertSetup) {
+        var pendingSettingsSection by remember { mutableStateOf<String?>(null) }
+        BackHandler(enabled = currentRoute !is Route.Main) {
             currentRoute = Route.Main
         }
 
@@ -124,7 +127,7 @@ fun MorphApp() {
                 targetState = currentRoute,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
-                    val forward = initialState is Route.Main && targetState is Route.ConvertSetup
+                    val forward = initialState is Route.Main && targetState !is Route.Main
                     val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
                     val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
                     (
@@ -144,7 +147,22 @@ fun MorphApp() {
                         onNavigateToConvert = { presetId, inputs ->
                             currentRoute = Route.ConvertSetup(presetId, inputs)
                         },
-                        onShowMessage = showMessage
+                        onShowMessage = showMessage,
+                        onOpenAgent = { currentRoute = Route.AgentChat },
+                        settingsSectionRequest = pendingSettingsSection,
+                        onSettingsSectionConsumed = { pendingSettingsSection = null }
+                    )
+                    is Route.AgentChat -> AgentChatScreen(
+                        onBack = { currentRoute = Route.Main },
+                        onOpenAiSettings = {
+                            currentRoute = Route.Main
+                            selectedMainTabIndex = MorphTab.SETTINGS.ordinal
+                            pendingSettingsSection = SETTINGS_SECTION_AI
+                        },
+                        onOpenTasks = {
+                            currentRoute = Route.Main
+                            selectedMainTabIndex = MorphTab.TASKS.ordinal
+                        }
                     )
                     is Route.ConvertSetup -> ConvertSetupScreen(
                         targetPresetId = route.targetPresetId,
@@ -169,7 +187,10 @@ private fun MainTabsScaffold(
     selectedTabIndex: Int,
     onSelectedTabChange: (Int) -> Unit,
     onNavigateToConvert: (String, List<InputFileInfo>) -> Unit,
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onOpenAgent: () -> Unit,
+    settingsSectionRequest: String?,
+    onSettingsSectionConsumed: () -> Unit
 ) {
     val initialTab = MorphTab.entries.getOrNull(selectedTabIndex) ?: MorphTab.CONVERT
     val pagerState = rememberPagerState(
@@ -224,11 +245,17 @@ private fun MainTabsScaffold(
                 when (tab) {
                     MorphTab.CONVERT -> HomeScreen(
                         onNavigateToConvert = onNavigateToConvert,
-                        onShowMessage = onShowMessage
+                        onShowMessage = onShowMessage,
+                        onOpenAgent = onOpenAgent
                     )
                     MorphTab.UNIT -> UnitsScreen(isActivePage = pagerState.currentPage == page)
                     MorphTab.TASKS -> TasksScreen()
-                    MorphTab.SETTINGS -> SettingsScreen(isActivePage = pagerState.currentPage == page)
+                    MorphTab.SETTINGS -> SettingsScreen(
+                        isActivePage = pagerState.currentPage == page,
+                        requestedSection = settingsSectionRequest,
+                        onRequestedSectionConsumed = onSettingsSectionConsumed,
+                        onOpenAgent = onOpenAgent
+                    )
                 }
             }
         }

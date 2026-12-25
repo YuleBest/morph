@@ -1,6 +1,6 @@
 # Morph
 
-Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，使用 Kotlin、Jetpack Compose 与 Material 3 Expressive 构建，内置 Google Sans Flex 可变字体与 Monet 动态取色。
+Morph 是一款**支持纯离线使用**（可选 BYOK AI 联网助手）的 Android 文件格式转换工具，使用 Kotlin、Jetpack Compose 与 Material 3 Expressive 构建，内置 Google Sans Flex 可变字体与 Monet 动态取色。
 
 ## 使用方式：少选工具，多给文件
 
@@ -32,6 +32,13 @@ Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，�
   - **播放列表**：`M3U (含 M3U8) / PLS / XSPF` 互转（统一 UTF-8）。
   - **文本与数据**：`Markdown → HTML / 纯文本`、`HTML → Markdown / 纯文本`、`CSV / TSV ↔ JSON`、`JSON ↔ YAML`（YAML 使用 `SafeConstructor` 安全解析）。
 
+## BYOK AI 助手（可选联网功能）
+
+- 入口在首页「功能区」顶部「AI 助手」卡片；密钥、服务商模板、Base URL 与模型名在「设置 → AI 助手（BYOK）」中配置。
+- API Key 通过 Android Keystore AES-GCM 加密保存在本机；支持 DeepSeek、Kimi、通义千问、智谱、OpenAI、OpenRouter、硅基流动及自定义 OpenAI 兼容接口（`/chat/completions` + 工具调用）。
+- 工具链桥接现有能力：魔数识别源格式（`InputInspector`）、目标预设兼容与参数规格（`TargetCatalog` / `PresetOptionsSpec`）、共享任务工厂（`ConversionTaskFactory`）、后台转换队列（`TaskQueueRepository`）与纯 Kotlin 单位/进制/时间换算（`UnitConverter`）。默认只发送元数据与对话文字，不上传原始文件二进制。
+- 支持方案确认卡（可一键让 AI 按预检错误自动修正）、拒绝理由回喂、`ask_user` 选项问答、运行中插话排队、重复批次防失控收尾、审批状态持久化恢复；可在设置中开启自动执行或一键「禁用 AI 联网」。
+
 ## 多文件单独目标与任务筛选
 
 - 多选文件进入配置页后，默认所有文件跟随顶部「批量统一目标」。点每个文件卡片上的 **「改目标」** 可以只为当前文件选择推荐目标或其他兼容目标，支持混合格式各转各的；点「全部统一」一键恢复一致。
@@ -40,7 +47,7 @@ Morph 是一款面向 Android 的**纯本地离线**文件格式转换工具，�
 ## 默认保存位置与权限
 
 - 音频 → 系统音乐库 `Music/Morph`；常见图片 → 相册 `Pictures/Morph`；TIFF / ICO / ICNS / PDF / ZIP / 文本表格 / SVG 文件等 → `Download/Morph`。设置中可统一改为 SAF 自定义输出目录。
-- **不申请 `INTERNET` 权限**。仅声明通知权限（Android 13+ 可选）、前台服务权限，以及旧版存储权限（仅 Android 8/9 写公共目录时需要，Android 10+ 使用 MediaStore/SAF 免存储权限）。
+- **默认纯离线、可选 AI 联网**：本地转换与单位换算不依赖网络；声明 `INTERNET` 权限仅供可选的「AI 助手（BYOK）」连接用户自配的模型接口，不用 AI 时零网络请求，也不上传原始文件到任何转换服务。仅声明通知权限（Android 13+ 可选）、前台服务权限，以及旧版存储权限（仅 Android 8/9 写公共目录时需要，Android 10+ 使用 MediaStore/SAF 免存储权限）。
 
 ## 界面与构建
 
