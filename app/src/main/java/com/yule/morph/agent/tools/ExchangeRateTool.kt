@@ -38,7 +38,7 @@ class ExchangeRateTool(
 
     override val systemPromptHint: String =
         "用户问汇率/外币换算（如 100 美元合多少人民币、某历史日汇率、近一月汇率走势）时调用 exchange_rate（需联网工具）；" +
-            "若返回 code=NETWORK_DISABLED，明确提醒用户当前「禁用 AI 联网」已开启，请其去「设置 → AI 助手（BYOK）」关闭该开关后再试，严禁编造汇率"
+            "若返回 code=NETWORK_DISABLED，明确提醒用户当前「禁用联网工具」已开启，请其去「设置 → AI 助手（BYOK）」关闭该开关后再试，严禁编造汇率"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -136,8 +136,8 @@ class ExchangeRateTool(
         if (networkDisabledProvider()) {
             return errorOut(
                 code = "NETWORK_DISABLED",
-                message = "AI 联网开关当前已关闭（用户在设置中开启了「禁用 AI 联网」），本次汇率查询未发起任何网络请求。" +
-                    "请务必在回复中明确提醒用户：查询汇率需要联网，但当前 Agent 的 AI 联网功能已被关闭；请用户前往「设置 → AI 助手（BYOK）」关闭「禁用 AI 联网」开关后再让我重试。" +
+                message = "AI 联网开关当前已关闭（用户在设置中开启了「禁用联网工具」），本次汇率查询未发起任何网络请求（与你的正常文字对话互不影响）。" +
+                    "请务必在回复中明确提醒用户：查询汇率需要联网，但当前「禁用联网工具」开关已开启；请用户前往「设置 → AI 助手（BYOK）」关闭「禁用联网工具」开关后再让我重试。" +
                     "本地的离线单位换算（长度、温度等）不受影响，汇率数据请勿编造。",
                 summary = "AI 联网未开启，无法查询汇率"
             )

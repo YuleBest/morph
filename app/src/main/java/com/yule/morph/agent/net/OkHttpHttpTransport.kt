@@ -1,7 +1,6 @@
 package com.yule.morph.agent.net
 
 import com.yule.morph.agent.core.AgentRunController
-import com.yule.morph.agent.data.AiSettingsRepository
 import com.yule.morph.agent.provider.HttpTextStream
 import com.yule.morph.agent.provider.HttpTransport
 import com.yule.morph.agent.provider.ProviderErrorClassifier
@@ -19,9 +18,12 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
-class OkHttpHttpTransport(
-    private val isNetworkDisabled: () -> Boolean = { AiSettingsRepository.networkDisabled.value }
-) : HttpTransport {
+/**
+ * HTTP transport for model chat and user-initiated provider endpoints.
+ * Note: the "禁用联网工具" switch intentionally does NOT block this transport,
+ * because BYOK model chat itself is a network call to the user's model endpoint.
+ */
+class OkHttpHttpTransport : HttpTransport {
     private val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -58,13 +60,6 @@ class OkHttpHttpTransport(
         isGet: Boolean
     ): HttpTextStream = withContext(Dispatchers.IO) {
         runController.throwIfCancelled()
-        if (isNetworkDisabled()) {
-            throw ProviderException(
-                code = "NETWORK_DISABLED",
-                message = "AI 联网已被设置页中的「禁用 AI 联网」开关关闭。如需使用请前往设置重新开启；本地转换功能不受影响。",
-                retryable = false
-            )
-        }
         val client = baseClient.newBuilder()
             .connectTimeout(connectTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(readTimeoutMs.toLong(), TimeUnit.MILLISECONDS)

@@ -368,6 +368,7 @@ class AgentSessionManager private constructor(private val appContext: Context) {
                 systemPromptProvider = { tools -> AgentSystemPrompt.build(tools, AiSettingsRepository.customSystemPrompt.value) },
                 toolPermissionProvider = { name -> AiSettingsRepository.permissionFor(name) },
                 hiddenToolsProvider = { if (AiSettingsRepository.networkToolsVisible.value) emptySet() else com.yule.morph.agent.core.NETWORK_TOOL_NAMES },
+                networkToolDisabledProvider = { AiSettingsRepository.networkDisabled.value },
                 fileLineResolver = { fileId ->
                     rt.data.files.firstOrNull { it.fileId == fileId }?.let {
                         "- $fileId：${it.input.displayName}（${it.input.extension.uppercase()}）"

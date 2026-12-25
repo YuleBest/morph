@@ -55,7 +55,8 @@ class AgentLoop(
     private val fileLineResolver: (String) -> String = { it },
     private val pendingInbox: () -> List<String> = { emptyList() },
     private val toolPermissionProvider: (String) -> ToolPermissionMode? = { null },
-    private val hiddenToolsProvider: () -> Set<String> = { emptySet() }
+    private val hiddenToolsProvider: () -> Set<String> = { emptySet() },
+    private val networkToolDisabledProvider: () -> Boolean = { false }
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -522,6 +523,17 @@ class AgentLoop(
                         }.toString(),
                         state = ToolExecState.ERROR,
                         summary = "当前不可用工具：${part.toolName}"
+                    )
+                } else if (tool.isNetworkTool && networkToolDisabledProvider()) {
+                    // Tool-level network gate: chat with the model is never blocked by this switch.
+                    running.copy(
+                        outputJson = buildJsonObject {
+                            put("ok", false)
+                            put("code", "NETWORK_DISABLED")
+                            put("message", "联网工具当前已被用户关闭（「禁用联网工具」已开启），本次未发起网络请求。请正常继续与用户对话，并明确提醒用户：使用该联网工具需要开启联网，请前往「设置 → AI 助手（BYOK）」关闭「禁用联网工具」开关后再试；不要编造查询结果。")
+                        }.toString(),
+                        state = ToolExecState.FINISHED,
+                        summary = "联网工具未开启，本次未执行"
                     )
                 } else {
                     val output = tool.execute(parseArgsObject(part.argumentsJson), env)

@@ -754,8 +754,8 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             M3SegmentedSwitchItem(
                 index = 1,
                 count = 5,
-                title = "禁用 AI 联网",
-                summary = if (networkDisabled) "当前已禁止 AI 一切网络请求（含汇率工具：仍展示给模型但调用返回错误并提醒你开联网）" else "开启后 AI 所有请求（含拉取模型与汇率查询）会被拦截，汇率工具仍会展示给模型",
+                title = "禁用联网工具",
+                summary = if (networkDisabled) "已开启：与模型正常对话不受影响；联网工具仍展示给模型，但调用会报错并由模型提醒你开启联网" else "默认关闭：联网工具可正常查询。此开关只控制汇率等联网工具，永远不会拦截你与模型的对话",
                 checked = networkDisabled,
                 onCheckedChange = { AiSettingsRepository.setNetworkDisabled(it) }
             )
