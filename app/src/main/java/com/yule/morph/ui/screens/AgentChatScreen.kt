@@ -157,7 +157,8 @@ private fun parseArgsObject(raw: String): JsonObject =
 fun AgentChatScreen(
     onBack: () -> Unit,
     onOpenAiSettings: () -> Unit,
-    onOpenTasks: () -> Unit
+    onOpenTasks: () -> Unit,
+    isTabMode: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -590,8 +591,10 @@ fun AgentChatScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                    if (!isTabMode) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        }
                     }
                 },
                 actions = {

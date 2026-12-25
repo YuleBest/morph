@@ -40,6 +40,7 @@ object SettingsRepository {
     private const val KEY_MONO_FONT_NAME = "mono_font_name"
     private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
     private const val KEY_HOME_BLOCKS = "home_layout_blocks"
+    private const val KEY_AGENT_HOME_MIGRATED = "agent_home_block_migrated"
 
     const val DEFAULT_SEED: Int = 0xFF6750A4.toInt()
 
@@ -123,7 +124,18 @@ object SettingsRepository {
         _monoFontName.value = prefs.getString(KEY_MONO_FONT_NAME, "") ?: ""
         _outputTreeUri.value = prefs.getString(KEY_OUTPUT_TREE_URI, null)
         val savedBlocks = prefs.getString(KEY_HOME_BLOCKS, null)?.split(',')?.filter { it.isNotBlank() }
-        _homeBlocks.value = if (savedBlocks != null) normalizeHomeBlockOrder(savedBlocks) else HomeBlock.defaultOrder()
+        val baseBlocks = if (savedBlocks != null) normalizeHomeBlockOrder(savedBlocks) else HomeBlock.defaultOrder()
+        val alreadyMigrated = prefs.getBoolean(KEY_AGENT_HOME_MIGRATED, false)
+        val (migratedBlocks, migratedFlag) = com.yule.morph.ui.migrateHomeBlocksWithAgent(baseBlocks, alreadyMigrated)
+        _homeBlocks.value = migratedBlocks
+        if (migratedFlag != alreadyMigrated || (savedBlocks == null && !alreadyMigrated)) {
+            prefs.edit()
+                .putBoolean(KEY_AGENT_HOME_MIGRATED, migratedFlag)
+                .putString(KEY_HOME_BLOCKS, migratedBlocks.joinToString(",") { it.value })
+                .apply()
+        } else if (!alreadyMigrated) {
+            prefs.edit().putBoolean(KEY_AGENT_HOME_MIGRATED, true).apply()
+        }
     }
 
     private inline fun <reified T : Enum<T>> enumPref(key: String, fallback: T): T {

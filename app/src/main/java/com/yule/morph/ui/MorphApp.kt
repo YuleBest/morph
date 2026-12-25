@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.yule.morph.agent.data.AiSettingsRepository
 import com.yule.morph.conversion.TargetCatalog
 import com.yule.morph.data.SettingsRepository
 import com.yule.morph.job.FileActions
@@ -128,6 +129,10 @@ fun MorphApp() {
                 },
                 onShowMessage = showMessage,
                 onOpenAgent = { currentRoute = Route.AgentChat },
+                onOpenAiSettingsTab = {
+                    selectedMainTabIndex = MorphTab.SETTINGS.ordinal
+                    pendingSettingsSection = SETTINGS_SECTION_AI
+                },
                 settingsSectionRequest = pendingSettingsSection,
                 onSettingsSectionConsumed = { pendingSettingsSection = null }
             )
@@ -206,40 +211,59 @@ private fun MainTabsScaffold(
     onNavigateToConvert: (String, List<InputFileInfo>) -> Unit,
     onShowMessage: (String) -> Unit,
     onOpenAgent: () -> Unit,
+    onOpenAiSettingsTab: () -> Unit,
     settingsSectionRequest: String?,
     onSettingsSectionConsumed: () -> Unit
 ) {
+    val showAgentTab by AiSettingsRepository.agentBottomTabEnabled.collectAsState()
+    val tabs = remember(showAgentTab) {
+        if (showAgentTab) MorphTab.entries else MorphTab.entries.filterNot { it == MorphTab.AGENT }
+    }
     val initialTab = MorphTab.entries.getOrNull(selectedTabIndex) ?: MorphTab.CONVERT
+    val initialPage = tabs.indexOf(initialTab).coerceAtLeast(0)
     val pagerState = rememberPagerState(
-        initialPage = initialTab.ordinal,
-        pageCount = { MorphTab.entries.size }
+        initialPage = initialPage,
+        pageCount = { tabs.size }
     )
     val visitedTabs = remember { mutableStateListOf(initialTab) }
     val coroutineScope = rememberCoroutineScope()
     var pagerJob by remember { mutableStateOf<Job?>(null) }
 
     val selectTab: (MorphTab) -> Unit = { tab ->
-        if (tab !in visitedTabs) visitedTabs.add(tab)
-        onSelectedTabChange(tab.ordinal)
-        pagerJob?.cancel()
-        pagerJob = coroutineScope.launch {
-            pagerState.animateScrollToPage(tab.ordinal)
-        }
-    }
-
-    LaunchedEffect(selectedTabIndex) {
-        val target = MorphTab.entries.getOrNull(selectedTabIndex) ?: return@LaunchedEffect
-        if (target !in visitedTabs) visitedTabs.add(target)
-        if (pagerState.currentPage != target.ordinal) {
+        val targetPage = tabs.indexOf(tab)
+        if (targetPage >= 0) {
+            if (tab !in visitedTabs) visitedTabs.add(tab)
+            onSelectedTabChange(tab.ordinal)
             pagerJob?.cancel()
-            pagerJob = coroutineScope.launch { pagerState.animateScrollToPage(target.ordinal) }
+            pagerJob = coroutineScope.launch {
+                pagerState.animateScrollToPage(targetPage)
+            }
         }
     }
 
-    LaunchedEffect(pagerState.currentPage) {
-        val current = MorphTab.entries.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+    // External selection or visible-tab list change (e.g. toggling Agent tab off while on it).
+    LaunchedEffect(tabs, selectedTabIndex) {
+        val target = MorphTab.entries.getOrNull(selectedTabIndex) ?: MorphTab.CONVERT
+        val targetPage = tabs.indexOf(target)
+        if (targetPage < 0) {
+            val fallback = tabs.firstOrNull() ?: return@LaunchedEffect
+            if (fallback !in visitedTabs) visitedTabs.add(fallback)
+            onSelectedTabChange(fallback.ordinal)
+            pagerJob?.cancel()
+            if (pagerState.currentPage != 0) pagerState.scrollToPage(0)
+        } else {
+            if (target !in visitedTabs) visitedTabs.add(target)
+            if (pagerState.currentPage != targetPage) {
+                pagerJob?.cancel()
+                pagerJob = coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
+            }
+        }
+    }
+
+    LaunchedEffect(pagerState.currentPage, tabs) {
+        val current = tabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         if (current !in visitedTabs) visitedTabs.add(current)
-        if (pagerState.currentPage != selectedTabIndex && !pagerState.isScrollInProgress) {
+        if (current.ordinal != selectedTabIndex && !pagerState.isScrollInProgress) {
             onSelectedTabChange(current.ordinal)
         }
     }
@@ -257,7 +281,7 @@ private fun MainTabsScaffold(
                 beyondViewportPageCount = 1,
                 verticalAlignment = Alignment.Top
             ) { page ->
-                val tab = MorphTab.entries[page]
+                val tab = tabs.getOrNull(page) ?: return@HorizontalPager
                 if (tab !in visitedTabs) return@HorizontalPager
                 when (tab) {
                     MorphTab.CONVERT -> HomeScreen(
@@ -266,6 +290,12 @@ private fun MainTabsScaffold(
                         onOpenAgent = onOpenAgent
                     )
                     MorphTab.UNIT -> UnitsScreen(isActivePage = pagerState.currentPage == page)
+                    MorphTab.AGENT -> AgentChatScreen(
+                        onBack = { selectTab(MorphTab.CONVERT) },
+                        onOpenAiSettings = onOpenAiSettingsTab,
+                        onOpenTasks = { selectTab(MorphTab.TASKS) },
+                        isTabMode = true
+                    )
                     MorphTab.TASKS -> TasksScreen()
                     MorphTab.SETTINGS -> SettingsScreen(
                         isActivePage = pagerState.currentPage == page,
@@ -276,9 +306,11 @@ private fun MainTabsScaffold(
                 }
             }
         }
+        val bottomSelected = tabs.firstOrNull { it.ordinal == selectedTabIndex } ?: tabs.first()
         MorphBottomBar(
-            selectedTab = MorphTab.entries.getOrElse(selectedTabIndex) { MorphTab.CONVERT },
-            onSelectTab = { tab -> selectTab(tab) }
+            selectedTab = bottomSelected,
+            onSelectTab = { tab -> selectTab(tab) },
+            showAgentTab = showAgentTab
         )
     }
 }

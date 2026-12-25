@@ -9,6 +9,7 @@ enum class HomeBlock(
     FAVORITES("favorites", "收藏", true),
     QUICK("quick", "快捷操作", true),
     POPULAR("popular", "常用", true),
+    AGENT("agent", "Morph Agent 入口", true),
     FEATURES("features", "功能区", false);
 
     companion object {
@@ -62,4 +63,10 @@ fun restoreHomeBlock(current: List<HomeBlock>, block: HomeBlock): List<HomeBlock
     } else {
         current + block
     }
+}
+
+/** One-time migration separating the Agent card from FEATURES: inserts it visibly before FEATURES once. */
+fun migrateHomeBlocksWithAgent(current: List<HomeBlock>, alreadyMigrated: Boolean): Pair<List<HomeBlock>, Boolean> {
+    if (alreadyMigrated || current.contains(HomeBlock.AGENT)) return current to true
+    return restoreHomeBlock(current, HomeBlock.AGENT) to true
 }

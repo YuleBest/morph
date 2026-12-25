@@ -66,6 +66,7 @@ internal fun HomeMaterial(
                 HomeBlock.QUICK -> m3QuickActionsBlock(actions = actions)
                 HomeBlock.POPULAR -> m3PopularBlock(state = state, actions = actions)
                 HomeBlock.FEATURES -> m3FeaturesBlock(state = state, actions = actions)
+                HomeBlock.AGENT -> m3AgentEntryBlock(actions = actions)
             }
         }
     }
@@ -289,11 +290,10 @@ private fun LazyListScope.m3PopularBlock(
     }
 }
 
-private fun LazyListScope.m3FeaturesBlock(
-    state: HomeUiState,
+private fun LazyListScope.m3AgentEntryBlock(
     actions: HomeActions
 ) {
-    item(key = "ai_agent_features_card") {
+    item(key = "agent_entry_card") {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -320,6 +320,12 @@ private fun LazyListScope.m3FeaturesBlock(
             )
         }
     }
+}
+
+private fun LazyListScope.m3FeaturesBlock(
+    state: HomeUiState,
+    actions: HomeActions
+) {
     state.groups.forEach { group ->
         item(key = "group_header_${group.title}") { M3SectionHeader(title = group.title) }
         itemsIndexed(group.items, key = { _, entry -> "grp_${group.title}_${entry.title}" }) { index, entry ->
