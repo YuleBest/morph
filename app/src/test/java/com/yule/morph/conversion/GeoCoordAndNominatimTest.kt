@@ -108,18 +108,17 @@ class GeoCoordAndNominatimTest {
                 fakeNow += ms
             }
         )
+        // Call 1 starts at 100_000 immediately
         limiter.runLimited { starts.add(fakeNow) }
-        limiter.runLimited { starts.add(fakeNow) }
+        // Call 2 sleeps 1050ms (starts at 101_050), then simulates a slow 3s HTTP response
+        limiter.runLimited {
+            starts.add(fakeNow)
+            fakeNow += 3000L
+        }
+        // Call 3 starts immediately after slow call because >= 3s (> 1.05s) already elapsed since start of Call 2
         limiter.runLimited { starts.add(fakeNow) }
 
-        assertEquals(3, starts.size)
-        assertTrue(starts[1] - starts[0] >= 1050L)
-        assertTrue(starts[2] - starts[1] >= 1050L)
-        assertEquals(listOf(1050L, 1050L), waits)
-
-        // A slow previous call (longer than interval) needs no extra sleep
-        limiter.runLimited { fakeNow += 5000L }
-        limiter.runLimited { starts.add(fakeNow) }
-        assertEquals(2, waits.size)
+        assertEquals(listOf(100_000L, 101_050L, 104_050L), starts)
+        assertEquals(listOf(1050L), waits)
     }
 }
