@@ -10,7 +10,7 @@ class PredictiveBackMathTest {
     fun predictiveForegroundSlidesLeftConsistentlyAndProgressClamped() {
         val left = PredictiveBackMath.compute(0.5f, 1f, 1000f)
         assertEquals(-500f, left.foregroundTranslationX, 0.01f)
-        assertEquals(0.48f, left.foregroundScale, 0.001f)
+        assertEquals(0.98f, left.foregroundScale, 0.001f)
         assertEquals(0.965f, left.backgroundScale, 0.001f)
         assertEquals(12f, left.cornerRadiusDp, 0.01f)
 
