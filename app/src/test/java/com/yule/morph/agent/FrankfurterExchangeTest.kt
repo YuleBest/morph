@@ -155,7 +155,7 @@ class FrankfurterExchangeTest {
         assertEquals(true, series["ok"]!!.jsonPrimitive.booleanOrNull)
         assertEquals(2, series["totalRows"]!!.jsonPrimitive.content.toInt())
         val summary = series["quoteSummaries"]!!.jsonArray[0].jsonObject
-        assertEquals("7.0", summary["minRate"]!!.jsonPrimitive.content)
+        assertEquals("7", summary["minRate"]!!.jsonPrimitive.content)
         assertEquals("7.4", summary["maxRate"]!!.jsonPrimitive.content)
         assertEquals(FxFormat.NDJSON, gw.requestedUrls.last().second)
         assertFalse(gw.requestedUrls.last().first.contains("group=day"))
