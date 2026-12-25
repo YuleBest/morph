@@ -472,7 +472,7 @@ internal class SubmitConversionJobsTool(
             val payload = toolJson {
                 put("ok", false)
                 put("code", "PLAN_INVALID")
-                put("message", "本地预检未通过（这是程序预检错误，不是用户拒绝 USER_DENIED）。请阅读 errors 修正 presetId、fileIds（支持 f1、taskId 或 taskId:序号）或 options 后重新提交。")
+                put("message", "本地预检未通过（程序在入队前自动拦截，未进入用户确认环节，也不是用户拒绝操作）。请阅读 errors 修正 presetId、fileIds（支持 f1、taskId 或 taskId:序号）或 options 后重新提交。")
                 put("errors", buildJsonArray { errors.forEach { add(JsonPrimitive(it)) } })
                 put("adjustments", buildJsonArray { result.adjustments.forEach { add(JsonPrimitive(it)) } })
             }
