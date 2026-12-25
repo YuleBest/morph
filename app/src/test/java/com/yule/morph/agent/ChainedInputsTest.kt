@@ -144,7 +144,7 @@ class ChainedInputsTest {
         val badArgs = Json.parseToJsonElement(
             """{"jobs":[{"presetId":"image_jpg","fileIds":["t-not-done"]}]}"""
         ) as JsonObject
-        val failOut = SubmitConversionJobsTool(true).execute(badArgs, env3)
+        val failOut = SubmitConversionJobsTool({ true }).execute(badArgs, env3)
         assertTrue(failOut.payloadJson.contains("PLAN_INVALID"))
         assertFalse(failOut.payloadJson.contains("USER_DENIED"))
         assertEquals(0, env3.enqueued.size)
