@@ -22,8 +22,30 @@ sealed interface ChatRow {
         override val key: String get() = "user_${message.id}"
     }
 
-    data class Process(val turnKey: String, val group: ConversationGroup.AgentTurn, val isActiveTurn: Boolean) : ChatRow {
-        override val key: String get() = "process_$turnKey"
+    /** One contiguous chunk of reasoning + tool calls (a turn may have multiple cards). */
+    data class Process(
+        val processKey: String,
+        val turnKey: String,
+        val reasoning: List<String>,
+        val tools: List<ChatPart.Tool>,
+        val isActiveSegment: Boolean,
+        val isRunningNow: Boolean
+    ) : ChatRow {
+        override val key: String get() = "process_$processKey"
+    }
+
+    /** Assistant utterance spoken between tool/reasoning steps — rendered standalone outside process cards. */
+    data class SegmentText(val messageId: String, val text: String) : ChatRow {
+        override val key: String get() = "segtext_$messageId"
+    }
+
+    /** Compact footer summarizing total thinking blocks and tool calls of the turn's activity segments. */
+    data class ProcessSummary(
+        val turnKey: String,
+        val thinkingCount: Int,
+        val toolCount: Int
+    ) : ChatRow {
+        override val key: String get() = "procsum_$turnKey"
     }
 
     data class Answer(
@@ -75,9 +97,7 @@ object ChatRowsBuilder {
                     val turnKey = "turn_$lastUserMsgId"
                     val isActiveTurn = isRunning && index == groups.lastIndex
                     val allTools = group.messages.flatMap { it.toolParts }
-                    val hasPending = allTools.any { it.isPendingUserAction() }
-                    val reasoning = group.messages.map { it.reasoningContent }.filter { it.isNotBlank() }
-                    val liveDraftReasoning = draftParts.filterIsInstance<ChatPart.Reasoning>().joinToString("\n") { it.text }
+                    val liveDraftReasoning = draftParts.filterIsInstance<ChatPart.Reasoning>().joinToString("\n") { it.text }.trim()
                     val liveDraftText = draftParts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
 
                     val cleanFinalIdx = group.messages.indexOfLast { it.toolParts.isEmpty() && it.textContent.isNotBlank() }
@@ -87,17 +107,72 @@ object ChatRowsBuilder {
                         else -> -1
                     }
                     val finalText = if (finalIdx >= 0) group.messages[finalIdx].textContent else ""
-                    val hasProcess = reasoning.isNotEmpty() || allTools.isNotEmpty() ||
-                        group.messages.indices.any { it != finalIdx && group.messages[it].textContent.isNotBlank() } ||
-                        (isActiveTurn && (liveDraftReasoning.isNotBlank() || liveDraftText.isBlank())) ||
-                        hasPending
 
-                    if (hasProcess) rows.add(ChatRow.Process(turnKey, group, isActiveTurn))
-                    val liveText = liveDraftText
-                    val isLiveAnswer = isActiveTurn && liveText.isNotBlank()
+                    var segIndex = 0
+                    var segReasoning = mutableListOf<String>()
+                    var segTools = mutableListOf<ChatPart.Tool>()
+
+                    fun flushSegment(isActive: Boolean) {
+                        if (segReasoning.isNotEmpty() || segTools.isNotEmpty() || isActive) {
+                            val segKey = "${turnKey}_seg${segIndex++}"
+                            rows.add(
+                                ChatRow.Process(
+                                    processKey = segKey,
+                                    turnKey = turnKey,
+                                    reasoning = segReasoning.toList(),
+                                    tools = segTools.toList(),
+                                    isActiveSegment = isActive,
+                                    isRunningNow = isActiveTurn
+                                )
+                            )
+                        }
+                        segReasoning = mutableListOf()
+                        segTools = mutableListOf()
+                    }
+
+                    group.messages.forEachIndexed { msgIdx, m ->
+                        m.parts.forEach { part ->
+                            when (part) {
+                                is ChatPart.Reasoning -> if (part.text.isNotBlank()) segReasoning.add(part.text)
+                                is ChatPart.Tool -> segTools.add(part)
+                                is ChatPart.Text -> Unit
+                            }
+                        }
+                        val spoken = m.textContent.trim()
+                        if (spoken.isNotEmpty()) {
+                            if (msgIdx == finalIdx) {
+                                flushSegment(isActive = false)
+                            } else {
+                                // Intermediate spoken words split the process stream and stand on their own.
+                                flushSegment(isActive = false)
+                                rows.add(ChatRow.SegmentText(messageId = m.id, text = m.textContent))
+                            }
+                        }
+                    }
+
+                    if (liveDraftReasoning.isNotBlank()) segReasoning.add(liveDraftReasoning)
+                    val isLiveAnswer = isActiveTurn && liveDraftText.isNotBlank()
+                    val trailingActive = isActiveTurn && !isLiveAnswer
+                    flushSegment(isActive = trailingActive)
+
+                    val thinkingCount = group.messages.sumOf { m ->
+                        m.parts.count { it is ChatPart.Reasoning && it.text.isNotBlank() }
+                    } + if (liveDraftReasoning.isNotBlank()) 1 else 0
+                    val toolCount = allTools.size
+                    if (thinkingCount > 0 || toolCount > 0) {
+                        rows.add(ChatRow.ProcessSummary(turnKey = turnKey, thinkingCount = thinkingCount, toolCount = toolCount))
+                    }
+
                     if (finalText.isNotBlank() || isLiveAnswer) {
                         val usage = if (!isActiveTurn) group.messages.lastOrNull { it.usage != null }?.usage else null
-                        rows.add(ChatRow.Answer(turnKey = turnKey, finalText = finalText, isLive = isLiveAnswer, usage = usage))
+                        rows.add(
+                            ChatRow.Answer(
+                                turnKey = turnKey,
+                                finalText = finalText,
+                                isLive = isLiveAnswer,
+                                usage = usage
+                            )
+                        )
                     }
                 }
             }

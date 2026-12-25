@@ -8,6 +8,7 @@ import com.yule.morph.agent.core.MessageRole
 import com.yule.morph.agent.tools.DeliveryUiItem
 import com.yule.morph.agent.tools.SessionDeliveryState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,9 +34,10 @@ class ChatRowsBuilderTest {
         )
         assertTrue(rows[0] is ChatRow.UserMsg)
         assertTrue(rows[1] is ChatRow.Process)
-        assertTrue(rows[2] is ChatRow.Answer)
-        assertEquals(u2.id, (rows[3] as ChatRow.UserMsg).message.id)
-        assertEquals("我可以帮你", (rows[4] as ChatRow.Answer).finalText)
+        assertTrue(rows[2] is ChatRow.ProcessSummary)
+        assertTrue(rows[3] is ChatRow.Answer)
+        assertEquals(u2.id, (rows[4] as ChatRow.UserMsg).message.id)
+        assertEquals("我可以帮你", (rows[5] as ChatRow.Answer).finalText)
         assertEquals(rows.size, rows.map { it.key }.toSet().size)
 
         val d = SessionDeliveryState(
@@ -50,5 +52,48 @@ class ChatRowsBuilderTest {
         val runningRows = ChatRowsBuilder.build(listOf(u2, a3, u3), true, false, emptyList(), d, false)
         assertTrue("Old delivery must not appear after new user prompt", runningRows.none { it is ChatRow.Delivery })
         assertTrue(runningRows.last() is ChatRow.UserMsg || runningRows.last() is ChatRow.Process || runningRows.last() is ChatRow.Answer)
+    }
+
+    @Test
+    fun intermediateSpeechIsStandaloneAndMultipleProcessCardsSplitInOrder() {
+        val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("转成 mp3")))
+        val m1 = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Reasoning("先看格式"),
+                ChatPart.Text("我先识别一下这个文件的格式。"),
+                ChatPart.Tool("t1", "inspect_files", "{}", outputJson = "{}")
+            )
+        )
+        val m2 = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Reasoning("开始转换"),
+                ChatPart.Text("识别好了，现在开始转码。"),
+                ChatPart.Tool("t2", "submit_conversion_jobs", "{}", outputJson = "{}")
+            )
+        )
+        val finalMsg = ChatMessage(role = MessageRole.ASSISTANT, parts = listOf(ChatPart.Text("已转换完成。")))
+
+        val rows = ChatRowsBuilder.build(listOf(u, m1, m2, finalMsg), false, false, emptyList(), null, false)
+        // Turn sequence: Process1 -> SegmentText1 -> Process2 -> SegmentText2 -> ProcessSummary -> Answer
+        assertTrue(rows[0] is ChatRow.UserMsg)
+        assertTrue(rows[1] is ChatRow.Process)
+        assertEquals("我先识别一下这个文件的格式。", (rows[2] as ChatRow.SegmentText).text)
+        assertTrue(rows[3] is ChatRow.Process)
+        assertEquals("识别好了，现在开始转码。", (rows[4] as ChatRow.SegmentText).text)
+        val summary = rows[5] as ChatRow.ProcessSummary
+        assertEquals(2, summary.thinkingCount)
+        assertEquals(2, summary.toolCount)
+        assertEquals("已转换完成。", (rows[6] as ChatRow.Answer).finalText)
+        assertFalse(rows.any { it is ChatRow.Process && it.reasoning.any { r -> r.contains("开始转换") } && it.tools.any { t -> t.toolCallId == "t1" } })
+
+        // Streaming live text stays in unified Answer row while live reasoning appears in trailing Process segment.
+        val liveDraft = listOf(ChatPart.Reasoning("正在想下一句"), ChatPart.Text("正在生成最终总结"))
+        val liveRows = ChatRowsBuilder.build(listOf(u, m1, m2), true, false, liveDraft, null, false)
+        val lastAnswer = liveRows.last()
+        assertTrue(lastAnswer is ChatRow.Answer && lastAnswer.isLive)
+        assertTrue(liveRows[liveRows.size - 2] is ChatRow.ProcessSummary)
+        assertTrue(liveRows.filterIsInstance<ChatRow.Process>().last().reasoning.contains("正在想下一句"))
     }
 }

@@ -130,6 +130,7 @@ import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.job.formatFilterTag
 import com.yule.morph.ui.components.StreamingMarkdownAnswer
+import com.yule.morph.ui.components.MarkdownText
 import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
 import java.text.SimpleDateFormat
@@ -412,12 +413,42 @@ fun AgentChatScreen(
                     is ChatRow.Process -> ProcessRow(
                         row = row,
                         defaultExpandedPref = processDefaultExpanded,
-                        liveDraftParts = if (row.isActiveTurn) uiState.draftParts else emptyList(),
                         sessionFiles = sessionFiles,
                         storageGate = storageGate,
                         onOpenTasks = onOpenTasks,
                         modifier = bottomSpacerMod
                     )
+                    is ChatRow.SegmentText -> {
+                        Box(
+                            modifier = Modifier
+                                .then(bottomSpacerMod)
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 6.dp)
+                        ) {
+                            MarkdownText(
+                                text = row.text,
+                                textColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    is ChatRow.ProcessSummary -> {
+                        Box(
+                            modifier = Modifier
+                                .then(bottomSpacerMod)
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 2.dp)
+                        ) {
+                            val parts = buildList {
+                                if (row.thinkingCount > 0) add("共思考 ${row.thinkingCount} 次")
+                                if (row.toolCount > 0) add("调用工具 ${row.toolCount} 次")
+                            }
+                            Text(
+                                text = parts.joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     is ChatRow.Answer -> {
                         Column(
                             modifier = Modifier
@@ -1119,40 +1150,19 @@ private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, com.yule.
 private fun ProcessRow(
     row: ChatRow.Process,
     defaultExpandedPref: Boolean,
-    liveDraftParts: List<ChatPart>,
     sessionFiles: List<com.yule.morph.agent.core.SessionFileEntry>,
     storageGate: (() -> Unit) -> Unit,
     onOpenTasks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val group = row.group
-    val isRunningNow = row.isActiveTurn
-    val allTools = remember(group.messages) { group.messages.flatMap { it.toolParts } }
-    // Pending approval / ask_user cards render OUTSIDE the collapsible process area below,
-    // so requesting approval never forces the process card to expand, and deciding never collapses it back.
+    val allTools = row.tools
+    val reasoningTexts = row.reasoning
     val pendingTools = remember(allTools) { allTools.filter { it.isPendingUserAction() } }
     val historyTools = remember(allTools) { allTools.filterNot { it.isPendingUserAction() } }
-    val reasoningTexts = remember(group.messages) { group.messages.map { it.reasoningContent }.filter { it.isNotBlank() } }
-    val liveDraftReasoning = liveDraftParts.filterIsInstance<ChatPart.Reasoning>().joinToString("\n") { it.text }.trim()
+    val isActivePhase = row.isActiveSegment && row.isRunningNow
 
-    val finalText = remember(group.messages, isRunningNow) {
-        val cleanIdx = group.messages.indexOfLast { it.toolParts.isEmpty() && it.textContent.isNotBlank() }
-        val idx = when {
-            cleanIdx >= 0 -> cleanIdx
-            !isRunningNow -> group.messages.indexOfLast { it.textContent.isNotBlank() }
-            else -> -1
-        }
-        idx
-    }
-    val intermediateTexts = remember(group.messages, finalText) {
-        group.messages.mapIndexedNotNull { idx, m ->
-            if (idx == finalText) null
-            else m.parts.filterIsInstance<ChatPart.Text>().map { it.text }.filter { it.isNotBlank() }.joinToString("\n").ifBlank { null }
-        }
-    }
-
-    var userToggled by remember(row.turnKey) { mutableStateOf(false) }
-    var expanded by remember(row.turnKey, defaultExpandedPref) { mutableStateOf(defaultExpandedPref) }
+    var userToggled by remember(row.key) { mutableStateOf(false) }
+    var expanded by remember(row.key, defaultExpandedPref) { mutableStateOf(defaultExpandedPref) }
     LaunchedEffect(defaultExpandedPref) {
         if (!userToggled) expanded = defaultExpandedPref
     }
@@ -1188,15 +1198,14 @@ private fun ProcessRow(
                         ) {
                             Text("思考与工具过程", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             Text(
-                                text = if (isRunningNow) "进行中" else "${allTools.size} 次工具调用",
+                                text = if (isActivePhase) "进行中" else "${allTools.size} 次工具调用",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text("  收起", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
 
-                        val allReasoning = if (liveDraftReasoning.isNotBlank()) reasoningTexts + liveDraftReasoning else reasoningTexts
-                        if (allReasoning.isNotEmpty()) {
+                        if (reasoningTexts.isNotEmpty()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1206,16 +1215,12 @@ private fun ProcessRow(
                             ) {
                                 SelectionContainer {
                                     Text(
-                                        text = allReasoning.joinToString("\n\n"),
+                                        text = reasoningTexts.joinToString("\n\n"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-                        }
-
-                        intermediateTexts.forEach { t ->
-                            Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         if (historyTools.isEmpty() && pendingTools.isNotEmpty()) {
@@ -1231,10 +1236,10 @@ private fun ProcessRow(
                                 sessionFiles = sessionFiles,
                                 onOpenTasks = onOpenTasks,
                                 onApprove = { approved, reason ->
-                                    if (approved) storageGate { managerApproveFromGroup(group.messages, part.toolCallId, true, reason) }
-                                    else managerApproveFromGroup(group.messages, part.toolCallId, false, reason)
+                                    if (approved) storageGate { managerApproveByCallId(part.toolCallId, true, reason) }
+                                    else managerApproveByCallId(part.toolCallId, false, reason)
                                 },
-                                onAnswer = { answer -> managerAnswerFromGroup(group.messages, part.toolCallId, answer) }
+                                onAnswer = { answer -> managerAnswerByCallId(part.toolCallId, answer) }
                             )
                         }
                     }
@@ -1261,7 +1266,7 @@ private fun ProcessRow(
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = if (isRunningNow) "思考与工具进行中（已 ${allTools.size} 次调用 · 点击展开）" else "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
+                            text = if (isActivePhase) "思考与工具进行中（已 ${allTools.size} 次调用 · 点击展开）" else "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1299,10 +1304,10 @@ private fun ProcessRow(
                         sessionFiles = sessionFiles,
                         onOpenTasks = onOpenTasks,
                         onApprove = { approved, reason ->
-                            if (approved) storageGate { managerApproveFromGroup(group.messages, part.toolCallId, true, reason) }
-                            else managerApproveFromGroup(group.messages, part.toolCallId, false, reason)
+                            if (approved) storageGate { managerApproveByCallId(part.toolCallId, true, reason) }
+                            else managerApproveByCallId(part.toolCallId, false, reason)
                         },
-                        onAnswer = { answer -> managerAnswerFromGroup(group.messages, part.toolCallId, answer) }
+                        onAnswer = { answer -> managerAnswerByCallId(part.toolCallId, answer) }
                     )
                 }
             }
@@ -1310,14 +1315,16 @@ private fun ProcessRow(
     }
 }
 
-private fun managerApproveFromGroup(messages: List<ChatMessage>, toolCallId: String, approved: Boolean, reason: String) {
-    val mid = messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id ?: return
-    AgentSessionManager.get().approveTool(mid, toolCallId, approved, reason)
+private fun managerApproveByCallId(toolCallId: String, approved: Boolean, reason: String) {
+    val mgr = AgentSessionManager.get()
+    val mid = mgr.activeUiState.value.data.messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id ?: return
+    mgr.approveTool(mid, toolCallId, approved, reason)
 }
 
-private fun managerAnswerFromGroup(messages: List<ChatMessage>, toolCallId: String, answer: String) {
-    val mid = messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id ?: return
-    AgentSessionManager.get().answerTool(mid, toolCallId, answer)
+private fun managerAnswerByCallId(toolCallId: String, answer: String) {
+    val mgr = AgentSessionManager.get()
+    val mid = mgr.activeUiState.value.data.messages.firstOrNull { m -> m.toolParts.any { it.toolCallId == toolCallId } }?.id ?: return
+    mgr.answerTool(mid, toolCallId, answer)
 }
 
 @Composable
