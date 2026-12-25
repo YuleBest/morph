@@ -171,14 +171,14 @@ class AgentSessionManager private constructor(private val appContext: Context) {
 
     private suspend fun persist(rt: Runtime) {
         rt.ioMutex.withLock {
-            val snapshot = withContext(Dispatchers.IO) {
-                var snapshotToWrite = rt.data.copy(updatedAt = System.currentTimeMillis())
-                if (snapshotToWrite.title == "新对话") {
-                    val firstUser = snapshotToWrite.messages.firstOrNull { it.role == MessageRole.USER && !it.isInternal }
+            val snapshotToWrite = withContext(Dispatchers.IO) {
+                var snapshot = rt.data.copy(updatedAt = System.currentTimeMillis())
+                if (snapshot.title == "新对话") {
+                    val firstUser = snapshot.messages.firstOrNull { it.role == MessageRole.USER && !it.isInternal }
                     val t = firstUser?.textContent?.trim()?.replace('\n', ' ')?.take(18).orEmpty()
-                    if (t.isNotBlank()) snapshotToWrite = snapshotToWrite.copy(title = t)
+                    if (t.isNotBlank()) snapshot = snapshot.copy(title = t)
                 }
-                snapshotToWrite
+                snapshot
             }
             rt.data = snapshotToWrite
             rt.state.update { it.copy(data = snapshotToWrite, awaitingUser = snapshotToWrite.messages.lastOrNull()?.isAwaitingUserAction() == true && !it.isRunning) }

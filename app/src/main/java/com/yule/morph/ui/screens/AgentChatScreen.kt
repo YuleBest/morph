@@ -486,12 +486,10 @@ private fun MessageBubble(
                     messageId = message.id,
                     tool = part,
                     sessionFiles = sessionFiles,
-                    storageGate = storageGate,
                     onOpenTasks = onOpenTasks,
                     onApprove = { approved, reason ->
-                        storageGate {
-                            manager.approveTool(message.id, part.toolCallId, approved, reason)
-                        }
+                        if (approved) storageGate { manager.approveTool(message.id, part.toolCallId, true, reason) }
+                        else manager.approveTool(message.id, part.toolCallId, false, reason)
                     },
                     onAnswer = { answer -> manager.answerTool(message.id, part.toolCallId, answer) }
                 )
