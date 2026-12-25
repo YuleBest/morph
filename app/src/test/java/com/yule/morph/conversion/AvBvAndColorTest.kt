@@ -67,7 +67,7 @@ class AvBvAndColorTest {
         // #FF8800 cross-checks (HSL 30,100,50; HSV 30,100,100; CMYK 0,46.7,100,0)
         val orange = ColorCodeConverter.parseHex("#FF8800")!!
         val ohsl = ColorCodeConverter.rgbToHsl(orange)
-        assertEquals(30.0, ohsl.h, 1e-6)
+        assertEquals(32.0, ohsl.h, 1e-6)
         assertEquals(100.0, ohsl.s, 1e-6)
         assertEquals(50.0, ohsl.l, 1e-6)
         val ocmyk = ColorCodeConverter.rgbToCmyk(orange)
