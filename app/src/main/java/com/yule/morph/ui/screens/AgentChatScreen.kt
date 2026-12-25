@@ -115,6 +115,7 @@ import com.yule.morph.agent.core.ChatRow
 import com.yule.morph.agent.core.ChatRowsBuilder
 import com.yule.morph.agent.core.ConversationGroup
 import com.yule.morph.agent.core.MessageRole
+import com.yule.morph.agent.core.ProcessItem
 import com.yule.morph.agent.core.NETWORK_TOOL_NAMES
 import com.yule.morph.agent.core.TokenUsage
 import com.yule.morph.agent.core.ToolExecState
@@ -173,6 +174,7 @@ fun AgentChatScreen(
     val immersiveTopBar by AiSettingsRepository.immersiveHideTopBar.collectAsState()
     val immersiveInput by AiSettingsRepository.immersiveHideInput.collectAsState()
     val processDefaultExpanded by AiSettingsRepository.processDefaultExpanded.collectAsState()
+    val reasoningDefaultExpanded by AiSettingsRepository.reasoningDefaultExpanded.collectAsState()
     val configured = hasKey && baseUrlFlow.isNotBlank()
 
     var composerText by rememberSaveable { mutableStateOf("") }
@@ -414,6 +416,7 @@ fun AgentChatScreen(
                     is ChatRow.Process -> ProcessRow(
                         row = row,
                         defaultExpandedPref = processDefaultExpanded,
+                        reasoningDefaultExpanded = reasoningDefaultExpanded,
                         sessionFiles = sessionFiles,
                         storageGate = storageGate,
                         onOpenTasks = onOpenTasks,
@@ -1151,15 +1154,18 @@ private fun UserTurnBubble(message: ChatMessage, fileById: Map<String, com.yule.
 private fun ProcessRow(
     row: ChatRow.Process,
     defaultExpandedPref: Boolean,
+    reasoningDefaultExpanded: Boolean,
     sessionFiles: List<com.yule.morph.agent.core.SessionFileEntry>,
     storageGate: (() -> Unit) -> Unit,
     onOpenTasks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val allTools = row.tools
-    val reasoningTexts = row.reasoning
-    val pendingTools = remember(allTools) { allTools.filter { it.isPendingUserAction() } }
-    val historyTools = remember(allTools) { allTools.filterNot { it.isPendingUserAction() } }
+    val pendingTools = remember(row.items) { allTools.filter { it.isPendingUserAction() } }
+    // Ordered inline items: keeps original Reasoning -> Tool -> Reasoning interleaving (pending approvals live outside).
+    val inlineItems = remember(row.items) {
+        row.items.filter { it !is ProcessItem.ToolCall || !it.tool.isPendingUserAction() }
+    }
     val isActivePhase = row.isActiveSegment && row.isRunningNow
 
     var userToggled by remember(row.key) { mutableStateOf(false) }
@@ -1206,41 +1212,38 @@ private fun ProcessRow(
                             Text("  收起", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
 
-                        if (reasoningTexts.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                    .padding(12.dp)
-                            ) {
-                                SelectionContainer {
-                                    Text(
-                                        text = reasoningTexts.joinToString("\n\n"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        var thinkingNo = 0
+                        inlineItems.forEachIndexed { idx, item ->
+                            when (item) {
+                                is ProcessItem.Reasoning -> {
+                                    thinkingNo++
+                                    ReasoningBlockCard(
+                                        indexLabel = "思考 $thinkingNo",
+                                        text = item.text,
+                                        defaultExpanded = reasoningDefaultExpanded,
+                                        stateKey = "${row.key}_r$idx"
+                                    )
+                                }
+                                is ProcessItem.ToolCall -> {
+                                    ToolPartCard(
+                                        tool = item.tool,
+                                        sessionFiles = sessionFiles,
+                                        onOpenTasks = onOpenTasks,
+                                        onApprove = { approved, reason ->
+                                            if (approved) storageGate { managerApproveByCallId(item.tool.toolCallId, true, reason) }
+                                            else managerApproveByCallId(item.tool.toolCallId, false, reason)
+                                        },
+                                        onAnswer = { answer -> managerAnswerByCallId(item.tool.toolCallId, answer) }
                                     )
                                 }
                             }
                         }
 
-                        if (historyTools.isEmpty() && pendingTools.isNotEmpty()) {
+                        if (inlineItems.isEmpty() && pendingTools.isNotEmpty()) {
                             Text(
                                 text = "待确认项已单独列在下方；处理完成后结果会归入此处。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        historyTools.forEach { part ->
-                            ToolPartCard(
-                                tool = part,
-                                sessionFiles = sessionFiles,
-                                onOpenTasks = onOpenTasks,
-                                onApprove = { approved, reason ->
-                                    if (approved) storageGate { managerApproveByCallId(part.toolCallId, true, reason) }
-                                    else managerApproveByCallId(part.toolCallId, false, reason)
-                                },
-                                onAnswer = { answer -> managerAnswerByCallId(part.toolCallId, answer) }
                             )
                         }
                     }
@@ -1267,7 +1270,7 @@ private fun ProcessRow(
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = if (isActivePhase) "思考与工具进行中（已 ${allTools.size} 次调用 · 点击展开）" else "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
+                            text = if (isActivePhase) "思考与工具进行中（已 ${allTools.size} 次调用 · 点击展开）" else "思考与工具过程（${allTools.size} 次调用${if (row.reasoning.isNotEmpty()) " · 已思考" else ""}）",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1311,6 +1314,69 @@ private fun ProcessRow(
                         onAnswer = { answer -> managerAnswerByCallId(part.toolCallId, answer) }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReasoningBlockCard(
+    indexLabel: String,
+    text: String,
+    defaultExpanded: Boolean,
+    stateKey: String
+) {
+    var userToggled by remember(stateKey) { mutableStateOf(false) }
+    var expanded by remember(stateKey, defaultExpanded) { mutableStateOf(defaultExpanded) }
+    LaunchedEffect(defaultExpanded) {
+        if (!userToggled) expanded = defaultExpanded
+    }
+    val preview = text.replace('\n', ' ').trim().take(42) + if (text.replace('\n', ' ').trim().length > 42) "…" else ""
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                    userToggled = true
+                    expanded = !expanded
+                }
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(indexLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                if (!expanded && preview.isNotBlank()) {
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Text(
+                if (expanded) "收起" else "展开",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(6.dp))
+            SelectionContainer {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

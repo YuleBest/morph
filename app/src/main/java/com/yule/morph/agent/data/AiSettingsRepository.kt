@@ -39,6 +39,7 @@ object AiSettingsRepository {
     private const val KEY_IMMERSIVE_TOP_BAR = "immersive_hide_top_bar"
     private const val KEY_IMMERSIVE_INPUT = "immersive_hide_input"
     private const val KEY_NETWORK_TOOLS_VISIBLE = "network_tools_visible"
+    private const val KEY_REASONING_DEFAULT_EXPANDED = "reasoning_default_expanded"
 
     val providerPresets: List<ProviderPreset> = listOf(
         ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", listOf("deepseek-chat", "deepseek-reasoner")),
@@ -133,6 +134,9 @@ object AiSettingsRepository {
     private val _networkToolsVisible = MutableStateFlow(true)
     val networkToolsVisible: StateFlow<Boolean> = _networkToolsVisible.asStateFlow()
 
+    private val _reasoningDefaultExpanded = MutableStateFlow(false)
+    val reasoningDefaultExpanded: StateFlow<Boolean> = _reasoningDefaultExpanded.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (initialized) return
@@ -183,6 +187,7 @@ object AiSettingsRepository {
         _immersiveHideTopBar.value = prefs.getBoolean(KEY_IMMERSIVE_TOP_BAR, true)
         _immersiveHideInput.value = prefs.getBoolean(KEY_IMMERSIVE_INPUT, true)
         _networkToolsVisible.value = prefs.getBoolean(KEY_NETWORK_TOOLS_VISIBLE, true)
+        _reasoningDefaultExpanded.value = prefs.getBoolean(KEY_REASONING_DEFAULT_EXPANDED, false)
 
         val rawOverrides = prefs.getString(KEY_TOOL_PERM_OVERRIDES, null)
         val decodedOverrides = runCatching {
@@ -528,6 +533,11 @@ object AiSettingsRepository {
     fun setNetworkToolsVisible(value: Boolean) {
         _networkToolsVisible.value = value
         prefs.edit().putBoolean(KEY_NETWORK_TOOLS_VISIBLE, value).apply()
+    }
+
+    fun setReasoningDefaultExpanded(value: Boolean) {
+        _reasoningDefaultExpanded.value = value
+        prefs.edit().putBoolean(KEY_REASONING_DEFAULT_EXPANDED, value).apply()
     }
 
     fun setMaxSteps(value: Int) {

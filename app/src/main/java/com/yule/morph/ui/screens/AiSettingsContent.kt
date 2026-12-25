@@ -116,6 +116,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
     val immersiveTopBar by AiSettingsRepository.immersiveHideTopBar.collectAsState()
     val immersiveInput by AiSettingsRepository.immersiveHideInput.collectAsState()
     val networkToolsVisible by AiSettingsRepository.networkToolsVisible.collectAsState()
+    val reasoningDefaultExpanded by AiSettingsRepository.reasoningDefaultExpanded.collectAsState()
 
     var editingId by rememberSaveable { mutableStateOf(activeProfileId) }
     LaunchedEffect(activeProfileId, profiles) {
@@ -744,7 +745,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
         ) {
             M3SegmentedSwitchItem(
                 index = 0,
-                count = 4,
+                count = 5,
                 title = "自动执行转换任务",
                 summary = if (autoExecute) "已开启：预检通过后直接入队（可被上方工具权限覆盖）" else "默认关闭：AI 提交转换前会弹确认卡，由你把关",
                 checked = autoExecute,
@@ -752,7 +753,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 1,
-                count = 4,
+                count = 5,
                 title = "禁用 AI 联网",
                 summary = if (networkDisabled) "当前已禁止 AI 一切网络请求（含汇率工具：仍展示给模型但调用返回错误并提醒你开联网）" else "开启后 AI 所有请求（含拉取模型与汇率查询）会被拦截，汇率工具仍会展示给模型",
                 checked = networkDisabled,
@@ -760,7 +761,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 2,
-                count = 4,
+                count = 5,
                 title = "联网工具展示",
                 summary = if (networkToolsVisible) "默认开启：换算页展示「汇率」，工具权限列表与模型工具列表展示联网工具（带「需联网」徽标）" else "已关闭：不展示汇率换算与联网工具，模型也不会获得联网工具",
                 checked = networkToolsVisible,
@@ -768,11 +769,19 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 3,
-                count = 4,
+                count = 5,
                 title = "思考与工具过程默认展开",
                 summary = if (processDefaultExpanded) "默认展开显示思考与工具调用过程（仍可手动折叠）" else "默认折叠成小卡片，保持界面干净；点击卡片可临时展开查看",
                 checked = processDefaultExpanded,
                 onCheckedChange = { AiSettingsRepository.setProcessDefaultExpanded(it) }
+            )
+            M3SegmentedSwitchItem(
+                index = 4,
+                count = 5,
+                title = "思考内容默认展开",
+                summary = if (reasoningDefaultExpanded) "展开过程卡后，每段思考默认完整展开（每段仍可单独折叠）" else "默认关闭：每段思考折叠成小标题加一行预览，工具穿插在两段思考之间原位显示；可逐段点开",
+                checked = reasoningDefaultExpanded,
+                onCheckedChange = { AiSettingsRepository.setReasoningDefaultExpanded(it) }
             )
         }
 

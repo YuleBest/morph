@@ -2,6 +2,12 @@ package com.yule.morph.agent.core
 
 import com.yule.morph.agent.tools.SessionDeliveryState
 
+/** Ordered item inside a process segment so tools stay interleaved exactly between thinking blocks. */
+sealed interface ProcessItem {
+    data class Reasoning(val text: String) : ProcessItem
+    data class ToolCall(val tool: ChatPart.Tool) : ProcessItem
+}
+
 /** Flat LazyColumn rows so each bubble/process block composes and measures independently. */
 sealed interface ChatRow {
     val key: String
@@ -26,12 +32,13 @@ sealed interface ChatRow {
     data class Process(
         val processKey: String,
         val turnKey: String,
-        val reasoning: List<String>,
-        val tools: List<ChatPart.Tool>,
+        val items: List<ProcessItem>,
         val isActiveSegment: Boolean,
         val isRunningNow: Boolean
     ) : ChatRow {
         override val key: String get() = "process_$processKey"
+        val reasoning: List<String> get() = items.filterIsInstance<ProcessItem.Reasoning>().map { it.text }
+        val tools: List<ChatPart.Tool> get() = items.filterIsInstance<ProcessItem.ToolCall>().map { it.tool }
     }
 
     /** Assistant utterance spoken between tool/reasoning steps — rendered standalone outside process cards. */
@@ -97,7 +104,6 @@ object ChatRowsBuilder {
                     val turnKey = "turn_$lastUserMsgId"
                     val isActiveTurn = isRunning && index == groups.lastIndex
                     val allTools = group.messages.flatMap { it.toolParts }
-                    val liveDraftReasoning = draftParts.filterIsInstance<ChatPart.Reasoning>().joinToString("\n") { it.text }.trim()
                     val liveDraftText = draftParts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
 
                     val cleanFinalIdx = group.messages.indexOfLast { it.toolParts.isEmpty() && it.textContent.isNotBlank() }
@@ -109,32 +115,29 @@ object ChatRowsBuilder {
                     val finalText = if (finalIdx >= 0) group.messages[finalIdx].textContent else ""
 
                     var segIndex = 0
-                    var segReasoning = mutableListOf<String>()
-                    var segTools = mutableListOf<ChatPart.Tool>()
+                    var segItems = mutableListOf<ProcessItem>()
 
                     fun flushSegment(isActive: Boolean) {
-                        if (segReasoning.isNotEmpty() || segTools.isNotEmpty() || isActive) {
+                        if (segItems.isNotEmpty() || isActive) {
                             val segKey = "${turnKey}_seg${segIndex++}"
                             rows.add(
                                 ChatRow.Process(
                                     processKey = segKey,
                                     turnKey = turnKey,
-                                    reasoning = segReasoning.toList(),
-                                    tools = segTools.toList(),
+                                    items = segItems.toList(),
                                     isActiveSegment = isActive,
                                     isRunningNow = isActiveTurn
                                 )
                             )
                         }
-                        segReasoning = mutableListOf()
-                        segTools = mutableListOf()
+                        segItems = mutableListOf()
                     }
 
                     group.messages.forEachIndexed { msgIdx, m ->
                         m.parts.forEach { part ->
                             when (part) {
-                                is ChatPart.Reasoning -> if (part.text.isNotBlank()) segReasoning.add(part.text)
-                                is ChatPart.Tool -> segTools.add(part)
+                                is ChatPart.Reasoning -> if (part.text.isNotBlank()) segItems.add(ProcessItem.Reasoning(part.text))
+                                is ChatPart.Tool -> segItems.add(ProcessItem.ToolCall(part))
                                 is ChatPart.Text -> Unit
                             }
                         }
@@ -150,14 +153,16 @@ object ChatRowsBuilder {
                         }
                     }
 
-                    if (liveDraftReasoning.isNotBlank()) segReasoning.add(liveDraftReasoning)
+                    draftParts.forEach { part ->
+                        if (part is ChatPart.Reasoning && part.text.isNotBlank()) segItems.add(ProcessItem.Reasoning(part.text))
+                    }
                     val isLiveAnswer = isActiveTurn && liveDraftText.isNotBlank()
                     val trailingActive = isActiveTurn && !isLiveAnswer
                     flushSegment(isActive = trailingActive)
 
                     val thinkingCount = group.messages.sumOf { m ->
                         m.parts.count { it is ChatPart.Reasoning && it.text.isNotBlank() }
-                    } + if (liveDraftReasoning.isNotBlank()) 1 else 0
+                    } + draftParts.count { it is ChatPart.Reasoning && it.text.isNotBlank() }
                     val toolCount = allTools.size
                     if (thinkingCount > 0 || toolCount > 0) {
                         rows.add(ChatRow.ProcessSummary(turnKey = turnKey, thinkingCount = thinkingCount, toolCount = toolCount))

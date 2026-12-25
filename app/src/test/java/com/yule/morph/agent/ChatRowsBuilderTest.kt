@@ -96,4 +96,29 @@ class ChatRowsBuilderTest {
         assertTrue(liveRows[liveRows.size - 2] is ChatRow.ProcessSummary)
         assertTrue(liveRows.filterIsInstance<ChatRow.Process>().last().reasoning.contains("正在想下一句"))
     }
+
+    @Test
+    fun thinkingAndToolsStayInterleavedInOriginalOrderInsideOneSegment() {
+        val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("查一下")))
+        val m = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Reasoning("先想第一步"),
+                ChatPart.Tool("call_a", "unit_convert", "{}", outputJson = "{}"),
+                ChatPart.Reasoning("拿到结果再想第二步"),
+                ChatPart.Tool("call_b", "calculate", "{}", outputJson = "{}")
+            )
+        )
+        val rows = ChatRowsBuilder.build(listOf(u, m), false, false, emptyList(), null, false)
+        val proc = rows.filterIsInstance<ChatRow.Process>().single()
+        assertEquals(4, proc.items.size)
+        assertTrue(proc.items[0] is com.yule.morph.agent.core.ProcessItem.Reasoning)
+        assertEquals("先想第一步", (proc.items[0] as com.yule.morph.agent.core.ProcessItem.Reasoning).text)
+        assertEquals("call_a", (proc.items[1] as com.yule.morph.agent.core.ProcessItem.ToolCall).tool.toolCallId)
+        assertEquals("拿到结果再想第二步", (proc.items[2] as com.yule.morph.agent.core.ProcessItem.Reasoning).text)
+        assertEquals("call_b", (proc.items[3] as com.yule.morph.agent.core.ProcessItem.ToolCall).tool.toolCallId)
+        val sum = rows.filterIsInstance<ChatRow.ProcessSummary>().single()
+        assertEquals(2, sum.thinkingCount)
+        assertEquals(2, sum.toolCount)
+    }
 }
