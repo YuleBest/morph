@@ -94,6 +94,11 @@ class AndroidAgentToolEnv(
         }
     }
 
+    override fun findTasksByIds(taskIds: List<String>): List<ConversionTask> {
+        val set = taskIds.toSet()
+        return TaskQueueRepository.tasks.value.filter { it.id in set }
+    }
+
     override suspend fun submitJobs(tasks: List<ConversionTask>, humanSummary: String): EnvSubmitResult {
         if (tasks.isEmpty()) {
             return EnvSubmitResult(

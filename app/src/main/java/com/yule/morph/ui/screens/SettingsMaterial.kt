@@ -593,7 +593,7 @@ private fun LazyListScope.settingsAboutItems(state: SettingsUiState) {
                 index = 1,
                 count = 3,
                 title = "开源许可",
-                summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · Google Sans Flex OFL-1.1 · ZXing / OkHttp Apache-2.0"
+                summary = "MITNC-1.0 · FFmpeg LGPL-2.1+ · Google Sans Flex OFL-1.1 · ZXing / OkHttp / Markdown Renderer Apache-2.0"
             )
             M3SegmentedItem(
                 index = 2,

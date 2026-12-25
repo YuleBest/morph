@@ -52,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,8 @@ import com.yule.morph.agent.core.MessageRole
 import com.yule.morph.agent.core.SessionFileEntry
 import com.yule.morph.agent.session.AgentSessionManager
 import com.yule.morph.agent.tools.AgentPlanValidator
+import com.yule.morph.agent.tools.findLatestDelivery
+import com.yule.morph.ui.components.MarkdownText
 import com.yule.morph.agent.tools.AndroidAgentToolEnv
 import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
@@ -135,6 +139,7 @@ fun AgentChatScreen(
     val modelName by com.yule.morph.agent.data.AiSettingsRepository.model.collectAsState()
     val configured = hasKey && baseUrlFlow.isNotBlank()
     val visibleMessages = uiState.data.messages.filter { !it.isInternal }
+    val deliveryState = remember(uiState.data.messages) { findLatestDelivery(uiState.data.messages) }
 
     MaterialPageScaffold(
         title = "AI 助手",
@@ -333,6 +338,12 @@ fun AgentChatScreen(
             )
         }
 
+        if (!uiState.isRunning && deliveryState != null) {
+            item(key = "delivery_shelf_${deliveryState.sourceMessageId}_${deliveryState.items.size}") {
+                DeliveryShelf(state = deliveryState)
+            }
+        }
+
         if (uiState.draftParts.isNotEmpty()) {
             item(key = "streaming_draft") {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -457,9 +468,9 @@ private fun MessageBubble(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .background(MaterialTheme.colorScheme.surfaceBright)
-                            .padding(16.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
-                        SelectionContainer { Text(part.text, style = MaterialTheme.typography.bodyLarge) }
+                        MarkdownText(text = part.text, textColor = MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 is ChatPart.Reasoning -> if (part.text.isNotBlank()) {
@@ -495,14 +506,31 @@ private fun MessageBubble(
                 )
             }
         }
-        message.usage?.let { u ->
-            if (u.promptTokens > 0 || u.completionTokens > 0) {
-                Text(
-                    text = "tokens: 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp)
-                )
+        if (message.textContent.isNotBlank()) {
+            val clipboard = LocalClipboardManager.current
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 4.dp)
+            ) {
+                TextButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(message.textContent))
+                        Toast.makeText(context, "已复制回复", Toast.LENGTH_SHORT).show()
+                    },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                ) {
+                    Text("复制回复", style = MaterialTheme.typography.labelSmall)
+                }
+                message.usage?.let { u ->
+                    if (u.promptTokens > 0 || u.completionTokens > 0) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }

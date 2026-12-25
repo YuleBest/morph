@@ -131,6 +131,7 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.snakeyaml)
     implementation(libs.okhttp)
+    implementation(libs.mikepenz.markdown.m3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

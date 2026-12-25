@@ -31,3 +31,4 @@ Morph 应用自身代码依据根目录 `LICENSE`（MIT + NO CLAUDE License, `MI
 - **Google Sans Flex**（内置可变字体文件 `app/src/main/res/font/google_sans_flex.ttf`，来自 Google Fonts 官方仓库 `ofl/googlesansflex`，未修改原版 TTF；许可证文本随包置于 `assets/fonts/GoogleSansFlex-OFL.txt`）：**SIL Open Font License 1.1** — https://github.com/google/fonts/tree/main/ofl/googlesansflex
 - **ZXing Core**（`com.google.zxing:core:3.5.3`，用于本地二维码生成与图片识码，纯 Java 无联网）：Apache License 2.0 — https://github.com/zxing/zxing
 - **OkHttp**（`com.squareup.okhttp3:okhttp:4.12.0`，仅用于可选 BYOK AI 助手连接用户自配的模型接口）及其传递依赖 **Okio**：Apache License 2.0 — https://square.github.io/okhttp/
+- **Multiplatform Markdown Renderer**（`com.mikepenz:multiplatform-markdown-renderer-m3:0.46.0`，用于 AI 助手聊天气泡的 Markdown 原生 Compose 渲染；默认不加载远程图片）及其 Markdown 解析依赖 **JetBrains Markdown**（`org.jetbrains:markdown`）：Apache License 2.0 — https://github.com/mikepenz/multiplatform-markdown-renderer · https://github.com/JetBrains/markdown

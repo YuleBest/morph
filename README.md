@@ -37,7 +37,7 @@ Morph 是一款**支持纯离线使用**（可选 BYOK AI 联网助手）的 And
 - 入口在首页「功能区」顶部「AI 助手」卡片；密钥、服务商模板、Base URL 与模型名在「设置 → AI 助手（BYOK）」中配置。
 - API Key 通过 Android Keystore AES-GCM 加密保存在本机；支持 DeepSeek、Kimi、通义千问、智谱、OpenAI、OpenRouter、硅基流动及自定义 OpenAI 兼容接口（`/chat/completions` + 工具调用）。
 - 工具链桥接现有能力：魔数识别源格式（`InputInspector`）、目标预设兼容与参数规格（`TargetCatalog` / `PresetOptionsSpec`）、共享任务工厂（`ConversionTaskFactory`）、后台转换队列（`TaskQueueRepository`）与纯 Kotlin 单位/进制/时间换算（`UnitConverter`）。默认只发送元数据与对话文字，不上传原始文件二进制。
-- 支持方案确认卡（可一键让 AI 按预检错误自动修正）、拒绝理由回喂、`ask_user` 选项问答、运行中插话排队、重复批次防失控收尾、审批状态持久化恢复；可在设置中开启自动执行或一键「禁用 AI 联网」。
+- 支持方案确认卡（可一键让 AI 按预检错误自动修正）、拒绝理由回喂、`ask_user` 选项问答、运行中插话排队、重复批次防失控收尾、审批状态持久化恢复；内置 12 个工具（含 `calculate` 强制算术验算与 `deliver_files` 底部交付托盘）；聊天气泡采用 Mike Penz Markdown Renderer 原生渲染（默认不加载远程图片），可在设置中开启自动执行或一键「禁用 AI 联网」。
 
 ## 多文件单独目标与任务筛选
 

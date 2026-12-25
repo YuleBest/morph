@@ -29,7 +29,9 @@ fun createMorphAgentTools(autoApproveProvider: () -> Boolean = { false }): List<
     ValidatePlanTool(),
     SubmitConversionJobsTool(autoApproveProvider),
     AwaitTasksTool(),
-    AskUserTool()
+    AskUserTool(),
+    CalculateTool(),
+    DeliverFilesTool()
 )
 
 private fun toolJson(block: JsonObjectBuilder.() -> Unit): String = buildJsonObject(block).toString()
