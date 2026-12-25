@@ -174,7 +174,7 @@ fun UnitsScreen(isActivePage: Boolean = true) {
             targetState = selectedCatId,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                if (unitsBackState.consumeSuppressNextTransition()) {
+                if (unitsBackState.suppressTransitionForRender) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else when {
                     initialState == null && targetState != null -> {

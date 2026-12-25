@@ -149,7 +149,7 @@ fun MorphApp() {
                     targetState = currentRoute,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        if (routeBackState.consumeSuppressNextTransition()) {
+                        if (routeBackState.suppressTransitionForRender) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
                             val forward = initialState is Route.Main && targetState !is Route.Main

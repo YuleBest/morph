@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -30,34 +32,35 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
-/** Holds predictive-back progress state so parent AnimatedContent can skip duplicate slide-out on commit. */
+/**
+ * Holds predictive-back progress state. `suppressTransitionForRender` is a persistent snapshot state
+ * (idempotent pure read inside AnimatedContent.transitionSpec, safe across lookahead evaluations).
+ */
 class PredictiveBackState internal constructor(
     internal val progress: Animatable<Float, AnimationVector1D>
 ) {
     private val isActiveState = mutableStateOf(false)
     private val edgeSignState = mutableFloatStateOf(1f)
-    private var suppressNext = false
+    private val suppressTransitionState = mutableStateOf(false)
 
     val activeForRender: Boolean get() = isActiveState.value
     val directionSign: Float get() = edgeSignState.floatValue
+    val suppressTransitionForRender: Boolean get() = suppressTransitionState.value
 
-    internal fun updateRender(active: Boolean, sign: Float) {
+    internal fun updateRender(active: Boolean) {
         isActiveState.value = active
-        edgeSignState.floatValue = sign
     }
 
-    internal fun markSuppressNext() {
-        suppressNext = true
+    internal fun markSuppressTransition() {
+        suppressTransitionState.value = true
     }
 
-    internal fun resetAll() {
+    internal fun clearSuppressTransition() {
+        suppressTransitionState.value = false
+    }
+
+    internal fun resetRender() {
         isActiveState.value = false
-    }
-
-    fun consumeSuppressNextTransition(): Boolean {
-        val v = suppressNext
-        suppressNext = false
-        return v
     }
 }
 
@@ -65,14 +68,6 @@ class PredictiveBackState internal constructor(
 fun rememberPredictiveBackState(): PredictiveBackState =
     remember { PredictiveBackState(Animatable(0f)) }
 
-/**
- * Predictive-back wrapper for custom state routes:
- * - Finger drag: current page follows finger (translate + scale + rounded corners), real previous screen
- *   is composed underneath with parallax scale/slide; only draw layer invalidates per frame.
- * - Cancel: springs current page back to identity before removing preview.
- * - Commit: animates remaining slide-out to edge quickly, calls onBack(), and marks suppressNext so the
- *   surrounding AnimatedContent skips its duplicate slide transition via consumeSuppressNextTransition().
- */
 @Composable
 fun PredictiveBackContainer(
     enabled: Boolean,
@@ -83,32 +78,49 @@ fun PredictiveBackContainer(
     content: @Composable () -> Unit
 ) {
     val predictiveEnabled by SettingsRepository.predictiveBackEnabled.collectAsState()
+    // Keep PredictiveBackHandler enabled throughout an in-flight gesture commit so disabling it after
+    // route pop cannot cancel its own coroutine mid-commit.
+    var gestureInFlight by remember { mutableStateOf(false) }
 
     LaunchedEffect(predictiveEnabled) {
         if (!predictiveEnabled) {
             state.progress.snapTo(0f)
-            state.resetAll()
+            state.resetRender()
+            state.clearSuppressTransition()
         }
     }
 
-    // Switch OFF: standard BackHandler + ordinary AnimatedContent transitions (no gesture transforms).
+    // Auto-clear one-time transition suppression after AnimatedContent has applied the target state
+    // with no transition (two frames is sufficient; targetState does not change when cleared).
+    LaunchedEffect(state.suppressTransitionForRender) {
+        if (state.suppressTransitionForRender) {
+            withFrameNanos {}
+            withFrameNanos {}
+            withFrameNanos {}
+            state.clearSuppressTransition()
+        }
+    }
+
+    // Switch OFF: plain BackHandler + ordinary AnimatedContent transitions.
     BackHandler(enabled = enabled && !predictiveEnabled, onBack = onBack)
 
-    PredictiveBackHandler(enabled = enabled && predictiveEnabled) { progressFlow: Flow<BackEventCompat> ->
+    PredictiveBackHandler(enabled = predictiveEnabled && (enabled || gestureInFlight)) { progressFlow: Flow<BackEventCompat> ->
+        gestureInFlight = true
         try {
             progressFlow.collect { event ->
-                state.updateRender(active = true, sign = 1f)
+                state.updateRender(active = true)
                 state.progress.snapTo(event.progress.coerceIn(0f, 1f))
             }
-            // Gesture committed: push current page fully off left edge, then swap route without transition.
-            state.updateRender(active = true, sign = 1f)
+            // Gesture committed: push current page fully off left edge (non-suspend state writes after this point).
+            state.updateRender(active = true)
             state.progress.animateTo(1f, animationSpec = tween(80, easing = FastOutLinearInEasing))
-            state.markSuppressNext()
+            // Atomic snapshot changes BEFORE any suspension point -> next frame draws parent page directly at rest.
+            state.markSuppressTransition()
+            state.resetRender()
             onBack()
             state.progress.snapTo(0f)
-            state.resetAll()
         } catch (ce: CancellationException) {
-            // Gesture cancelled: spring back to identity before removing preview.
+            // Only reached for genuine user gesture cancellation (handler stays enabled while gestureInFlight).
             withContext(NonCancellable) {
                 try {
                     state.progress.animateTo(
@@ -116,10 +128,12 @@ fun PredictiveBackContainer(
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
                     )
                 } finally {
-                    state.resetAll()
+                    state.resetRender()
                 }
             }
             throw ce
+        } finally {
+            gestureInFlight = false
         }
     }
 
@@ -128,7 +142,7 @@ fun PredictiveBackContainer(
             .fillMaxSize()
             .background(appBackgroundColor())
     ) {
-        if (state.activeForRender && backgroundContent != null) {
+        if (predictiveEnabled && state.activeForRender && backgroundContent != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

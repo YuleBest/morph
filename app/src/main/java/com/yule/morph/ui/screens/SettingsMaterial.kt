@@ -82,7 +82,7 @@ internal fun SettingsMaterial(
         targetState = section,
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
-            if (predictiveBackState?.consumeSuppressNextTransition() == true) {
+            if (predictiveBackState?.suppressTransitionForRender == true) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
                 val forward = initialState == null && targetState != null
