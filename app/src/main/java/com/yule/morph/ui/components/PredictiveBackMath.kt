@@ -20,7 +20,8 @@ object PredictiveBackMath {
             foregroundScale = 1f - 0.04f * p,
             backgroundScale = 0.93f + 0.07f * p,
             backgroundTranslationX = 0f,
-            backgroundAlpha = (0.55f + 0.45f * p).coerceIn(0f, 1f),
+            // Opaque underneath layer so two pages' text/cards never bleed through each other.
+            backgroundAlpha = 1f,
             cornerRadiusDp = 24f * p
         )
     }

@@ -50,7 +50,7 @@ private val MorphM3Typography = Typography(
 
 /** Pure decision helper: pure black applies ONLY to page background in dark mode, never in light mode or to cards. */
 fun resolvePageBackgroundColor(isDark: Boolean, pureBlackEnabled: Boolean, defaultPageColor: Color): Color =
-    if (isDark && pureBlackEnabled) Color(0xFF000000uL) else defaultPageColor
+    if (isDark && pureBlackEnabled) Color(red = 0f, green = 0f, blue = 0f, alpha = 1f) else defaultPageColor
 
 @Composable
 fun appBackgroundColor(): Color {

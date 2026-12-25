@@ -166,6 +166,7 @@ fun PredictiveBackContainer(
                     val spec = PredictiveBackMath.compute(p, state.directionSign, size.width)
                     scaleX = spec.foregroundScale
                     scaleY = spec.foregroundScale
+                    alpha = 1f
                     translationX = spec.foregroundTranslationX
                     shape = RoundedCornerShape(spec.cornerRadiusDp.dp)
                     clip = p > 0.001f
