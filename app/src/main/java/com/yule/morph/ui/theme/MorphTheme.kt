@@ -11,6 +11,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -46,8 +48,20 @@ private val MorphM3Typography = Typography(
     )
 )
 
+/** Pure decision helper: pure black applies ONLY to page background in dark mode, never in light mode or to cards. */
+fun resolvePageBackgroundColor(isDark: Boolean, pureBlackEnabled: Boolean, defaultPageColor: Color): Color =
+    if (isDark && pureBlackEnabled) Color(0xFF000000uL) else defaultPageColor
+
 @Composable
-fun appBackgroundColor(): Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
+fun appBackgroundColor(): Color {
+    val pureBlackEnabled by com.yule.morph.data.SettingsRepository.pureBlackBackground
+        .collectAsState(initial = com.yule.morph.data.SettingsRepository.pureBlackBackground.value)
+    return resolvePageBackgroundColor(
+        isDark = LocalMorphDark.current,
+        pureBlackEnabled = pureBlackEnabled,
+        defaultPageColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
+    )
+}
 
 @Composable
 fun MorphTheme(

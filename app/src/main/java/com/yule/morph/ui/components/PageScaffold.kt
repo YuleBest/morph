@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
+import com.yule.morph.ui.theme.appBackgroundColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +41,7 @@ fun MaterialPageScaffold(
     listState: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit
 ) {
-    val bg = MaterialTheme.colorScheme.surfaceContainer
+    val bg = appBackgroundColor()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         modifier = Modifier.fillMaxSize(),

@@ -146,7 +146,7 @@ private fun SettingsRootMaterial(
         item(key = "root_personal_group") {
             SettingsNavGroup(
                 entries = listOf(
-                    Triple("外观设置", "$darkLabel · $colorLabel · $fontLabel", SETTINGS_SECTION_APPEARANCE),
+                    Triple("外观设置", "$darkLabel · $colorLabel · $fontLabel" + if (state.pureBlackBackground) " · 纯黑背景" else "", SETTINGS_SECTION_APPEARANCE),
                     Triple("首页布局", "区块排序与显示（当前 ${state.homeBlocks.size} 个区块）", SETTINGS_SECTION_HOME_LAYOUT)
                 ),
                 onOpenSection = onOpenSection
@@ -241,6 +241,23 @@ private fun LazyListScope.settingsAppearanceItems(
                 selectedIndex = listOf(-1, 0, 1).indexOf(state.darkModeOverride).coerceAtLeast(0),
                 onSelect = { idx -> actions.onDarkModeChange(listOf(-1, 0, 1)[idx]) },
                 modifier = Modifier.padding(vertical = 4.dp)
+            )
+        }
+    }
+
+    item(key = "pure_black_bg_switch") {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            M3SegmentedSwitchItem(
+                index = 0,
+                count = 1,
+                title = "纯黑背景",
+                summary = if (state.pureBlackBackground) "已开启：深色模式下页面背景显示为纯黑 #000000（卡片颜色保持不变）" else "开启后，深色模式的页面底色变为纯黑 #000000（仅页面背景，不改变卡片颜色；浅色模式不受影响）",
+                checked = state.pureBlackBackground,
+                onCheckedChange = actions.onPureBlackChange
             )
         }
     }

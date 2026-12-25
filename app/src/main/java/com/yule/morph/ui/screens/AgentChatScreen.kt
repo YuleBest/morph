@@ -132,6 +132,7 @@ import com.yule.morph.job.JobStatus
 import com.yule.morph.job.TaskQueueRepository
 import com.yule.morph.job.formatFilterTag
 import com.yule.morph.ui.components.StreamingMarkdownAnswer
+import com.yule.morph.ui.theme.appBackgroundColor
 import com.yule.morph.ui.components.MarkdownText
 import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
@@ -369,13 +370,13 @@ fun AgentChatScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = appBackgroundColor(),
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(appBackgroundColor())
         ) {
         LazyColumn(
             state = lazyListState,
@@ -507,7 +508,7 @@ fun AgentChatScreen(
                 .fillMaxWidth()
                 .onSizeChanged { topBarHeightPx = it.height }
                 .graphicsLayer { translationY = topBarOffsetPx }
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(appBackgroundColor())
         ) {
             TopAppBar(
                 title = {
@@ -645,8 +646,8 @@ fun AgentChatScreen(
                 },
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    containerColor = appBackgroundColor(),
+                    scrolledContainerColor = appBackgroundColor(),
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
                     navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
                     actionIconContentColor = MaterialTheme.colorScheme.onSurface
@@ -661,12 +662,12 @@ fun AgentChatScreen(
                 .fillMaxWidth()
                 .onSizeChanged { bottomBarHeightPx = it.height }
                 .graphicsLayer { translationY = bottomBarOffsetPx }
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(appBackgroundColor())
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .background(appBackgroundColor())
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp)

@@ -35,6 +35,7 @@ import com.yule.morph.ui.theme.copyCustomFontToInternal
 
 internal data class SettingsUiState(
     val darkModeOverride: Int,
+    val pureBlackBackground: Boolean = false,
     val monetEnabled: Boolean,
     val seedColor: Int,
     val paletteStyle: PaletteStyle,
@@ -57,6 +58,7 @@ internal data class SettingsUiState(
 
 internal class SettingsActions(
     val onDarkModeChange: (Int) -> Unit,
+    val onPureBlackChange: (Boolean) -> Unit = {},
     val onMonetChange: (Boolean) -> Unit,
     val onSeedColorChange: (Int) -> Unit,
     val onPickPaletteStyle: () -> Unit,
@@ -113,6 +115,7 @@ fun SettingsScreen(
     val settingsBackState = rememberPredictiveBackState()
     val context = LocalContext.current
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
+    val pureBlackBackground by SettingsRepository.pureBlackBackground.collectAsState()
     val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
     val seedColor by SettingsRepository.seedColor.collectAsState()
     val paletteStyle by SettingsRepository.paletteStyle.collectAsState()
@@ -174,6 +177,7 @@ fun SettingsScreen(
 
     val state = SettingsUiState(
         darkModeOverride = darkModeOverride,
+        pureBlackBackground = pureBlackBackground,
         monetEnabled = monetEnabled,
         seedColor = seedColor,
         paletteStyle = paletteStyle,
@@ -192,11 +196,12 @@ fun SettingsScreen(
     )
 
     val actions = remember(
-        context, taskConcurrency, paletteStyle, canPostPromoted, fontOption, monoFontCustom,
+        context, taskConcurrency, paletteStyle, canPostPromoted, fontOption, monoFontCustom, pureBlackBackground,
         launchFontPicker, launchMonoFontPicker
     ) {
         SettingsActions(
             onDarkModeChange = { SettingsRepository.setDarkModeOverride(it) },
+            onPureBlackChange = { SettingsRepository.setPureBlackBackground(it) },
             onMonetChange = { SettingsRepository.setMonetEnabled(it) },
             onSeedColorChange = { SettingsRepository.setSeedColor(it) },
             onPickPaletteStyle = {

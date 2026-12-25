@@ -22,6 +22,7 @@ enum class PaletteStyle(val label: String) {
 object SettingsRepository {
     private const val PREFS_NAME = "morph_settings_v2"
     private const val KEY_DARK_MODE = "dark_mode_override"
+    private const val KEY_PURE_BLACK_BG = "pure_black_background"
     private const val KEY_MONET = "monet_enabled"
     private const val KEY_SEED_COLOR = "material_seed_color"
     private const val KEY_PALETTE = "theme_palette_style"
@@ -45,6 +46,9 @@ object SettingsRepository {
 
     private val _darkModeOverride = MutableStateFlow(-1)
     val darkModeOverride: StateFlow<Int> = _darkModeOverride.asStateFlow()
+
+    private val _pureBlackBackground = MutableStateFlow(false)
+    val pureBlackBackground: StateFlow<Boolean> = _pureBlackBackground.asStateFlow()
 
     private val _monetEnabled = MutableStateFlow(true)
     val monetEnabled: StateFlow<Boolean> = _monetEnabled.asStateFlow()
@@ -97,6 +101,7 @@ object SettingsRepository {
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _darkModeOverride.value = prefs.getInt(KEY_DARK_MODE, -1).coerceIn(-1, 1)
+        _pureBlackBackground.value = prefs.getBoolean(KEY_PURE_BLACK_BG, false)
         _monetEnabled.value = prefs.getBoolean(KEY_MONET, true)
         _seedColor.value = prefs.getInt(KEY_SEED_COLOR, DEFAULT_SEED)
         _paletteStyle.value = enumPref(KEY_PALETTE, PaletteStyle.TonalSpot)
@@ -125,6 +130,11 @@ object SettingsRepository {
         val normalized = value.coerceIn(-1, 1)
         _darkModeOverride.value = normalized
         prefs.edit().putInt(KEY_DARK_MODE, normalized).apply()
+    }
+
+    fun setPureBlackBackground(value: Boolean) {
+        _pureBlackBackground.value = value
+        prefs.edit().putBoolean(KEY_PURE_BLACK_BG, value).apply()
     }
 
     fun setMonetEnabled(value: Boolean) {
