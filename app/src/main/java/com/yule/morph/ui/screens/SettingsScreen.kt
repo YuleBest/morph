@@ -9,7 +9,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,6 +24,8 @@ import com.yule.morph.data.SettingsRepository
 import com.yule.morph.ui.FontOption
 import com.yule.morph.ui.HomeBlock
 import com.yule.morph.ui.components.AppOptionSheet
+import com.yule.morph.ui.components.PredictiveBackContainer
+import com.yule.morph.ui.components.rememberPredictiveBackState
 import com.yule.morph.ui.components.OptionPickerRequest
 import com.yule.morph.ui.components.isIgnoringBatteryOptimizations
 import com.yule.morph.ui.components.openVendorBackgroundSettings
@@ -109,9 +110,7 @@ fun SettingsScreen(
             onRequestedSectionConsumed()
         }
     }
-    BackHandler(enabled = isActivePage && openSection != null) {
-        openSection = null
-    }
+    val settingsBackState = rememberPredictiveBackState()
     val context = LocalContext.current
     val darkModeOverride by SettingsRepository.darkModeOverride.collectAsState()
     val monetEnabled by SettingsRepository.monetEnabled.collectAsState()
@@ -284,14 +283,31 @@ fun SettingsScreen(
         )
     }
 
-    SettingsMaterial(
-        state = state,
-        actions = actions,
-        section = openSection,
-        onOpenSection = { openSection = it },
+    PredictiveBackContainer(
+        enabled = isActivePage && openSection != null,
         onBack = { openSection = null },
-        onOpenAgent = onOpenAgent
-    )
+        state = settingsBackState,
+        backgroundContent = {
+            SettingsMaterial(
+                state = state,
+                actions = actions,
+                section = null,
+                onOpenSection = { openSection = it },
+                onBack = { openSection = null },
+                onOpenAgent = onOpenAgent
+            )
+        }
+    ) {
+        SettingsMaterial(
+            state = state,
+            actions = actions,
+            section = openSection,
+            onOpenSection = { openSection = it },
+            onBack = { openSection = null },
+            onOpenAgent = onOpenAgent,
+            predictiveBackState = settingsBackState
+        )
+    }
 
     AppOptionSheet(request = pickerRequest, onDismiss = { pickerRequest = null })
 }

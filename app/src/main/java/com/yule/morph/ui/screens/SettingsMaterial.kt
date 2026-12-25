@@ -1,6 +1,9 @@
 package com.yule.morph.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import com.yule.morph.ui.components.PredictiveBackState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -72,22 +75,27 @@ internal fun SettingsMaterial(
     section: String?,
     onOpenSection: (String) -> Unit,
     onBack: () -> Unit,
-    onOpenAgent: () -> Unit = {}
+    onOpenAgent: () -> Unit = {},
+    predictiveBackState: PredictiveBackState? = null
 ) {
     AnimatedContent(
         targetState = section,
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
-            val forward = initialState == null && targetState != null
-            val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
-            val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
-            (
-                slideInHorizontally(tween(280, easing = FastOutSlowInEasing), initialOffsetX = enterOffset) +
-                    fadeIn(tween(220))
-                ) togetherWith (
-                slideOutHorizontally(tween(280, easing = FastOutSlowInEasing), targetOffsetX = exitOffset) +
-                    fadeOut(tween(200))
-                )
+            if (predictiveBackState?.consumeSuppressNextTransition() == true) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                val forward = initialState == null && targetState != null
+                val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
+                val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
+                (
+                    slideInHorizontally(tween(280, easing = FastOutSlowInEasing), initialOffsetX = enterOffset) +
+                        fadeIn(tween(220))
+                    ) togetherWith (
+                    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing), targetOffsetX = exitOffset) +
+                        fadeOut(tween(200))
+                    )
+            }
         },
         label = "settingsSectionTransition"
     ) { targetSection ->

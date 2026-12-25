@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
 
-    <!-- Offline-first: local conversion works fully offline. INTERNET is used solely by the optional user-configured BYOK AI agent. -->
+    <!-- Offline-first: local file/unit conversions work offline. INTERNET is used only for user-initiated BYOK AI, currency rates, and rate-limited OpenStreetMap address lookup. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

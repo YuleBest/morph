@@ -3,8 +3,9 @@ package com.yule.morph.ui
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -40,6 +41,8 @@ import com.yule.morph.job.FileActions
 import com.yule.morph.job.InputFileInfo
 import com.yule.morph.job.InputInspector
 import com.yule.morph.ui.components.MorphBottomBar
+import com.yule.morph.ui.components.PredictiveBackContainer
+import com.yule.morph.ui.components.rememberPredictiveBackState
 import com.yule.morph.ui.components.MorphTab
 import com.yule.morph.ui.components.FirstRunBatteryPrompt
 import com.yule.morph.ui.navigation.Route
@@ -93,9 +96,7 @@ fun MorphApp() {
         }
 
         var pendingSettingsSection by remember { mutableStateOf<String?>(null) }
-        BackHandler(enabled = currentRoute !is Route.Main) {
-            currentRoute = Route.Main
-        }
+        val routeBackState = rememberPredictiveBackState()
 
         LaunchedEffect(sharedPayload?.id) {
             val payload = sharedPayload ?: return@LaunchedEffect
@@ -118,63 +119,79 @@ fun MorphApp() {
             }
         }
 
+        val renderMainTabs: @Composable () -> Unit = {
+            MainTabsScaffold(
+                selectedTabIndex = selectedMainTabIndex,
+                onSelectedTabChange = { selectedMainTabIndex = it },
+                onNavigateToConvert = { presetId, inputs ->
+                    currentRoute = Route.ConvertSetup(presetId, inputs)
+                },
+                onShowMessage = showMessage,
+                onOpenAgent = { currentRoute = Route.AgentChat },
+                settingsSectionRequest = pendingSettingsSection,
+                onSettingsSectionConsumed = { pendingSettingsSection = null }
+            )
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(appBackgroundColor())
         ) {
-            AnimatedContent(
-                targetState = currentRoute,
-                modifier = Modifier.fillMaxSize(),
-                transitionSpec = {
-                    val forward = initialState is Route.Main && targetState !is Route.Main
-                    val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
-                    val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
-                    (
-                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing), initialOffsetX = enterOffset) +
-                            fadeIn(tween(220))
-                        ) togetherWith (
-                        slideOutHorizontally(tween(280, easing = FastOutSlowInEasing), targetOffsetX = exitOffset) +
-                            fadeOut(tween(200))
-                        )
-                },
-                label = "routeSlideTransition"
-            ) { route ->
-                when (route) {
-                    is Route.Main -> MainTabsScaffold(
-                        selectedTabIndex = selectedMainTabIndex,
-                        onSelectedTabChange = { selectedMainTabIndex = it },
-                        onNavigateToConvert = { presetId, inputs ->
-                            currentRoute = Route.ConvertSetup(presetId, inputs)
-                        },
-                        onShowMessage = showMessage,
-                        onOpenAgent = { currentRoute = Route.AgentChat },
-                        settingsSectionRequest = pendingSettingsSection,
-                        onSettingsSectionConsumed = { pendingSettingsSection = null }
-                    )
-                    is Route.AgentChat -> AgentChatScreen(
-                        onBack = { currentRoute = Route.Main },
-                        onOpenAiSettings = {
-                            currentRoute = Route.Main
-                            selectedMainTabIndex = MorphTab.SETTINGS.ordinal
-                            pendingSettingsSection = SETTINGS_SECTION_AI
-                        },
-                        onOpenTasks = {
-                            currentRoute = Route.Main
-                            selectedMainTabIndex = MorphTab.TASKS.ordinal
+            PredictiveBackContainer(
+                enabled = currentRoute !is Route.Main,
+                onBack = { currentRoute = Route.Main },
+                state = routeBackState,
+                backgroundContent = renderMainTabs,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                AnimatedContent(
+                    targetState = currentRoute,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        if (routeBackState.consumeSuppressNextTransition()) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            val forward = initialState is Route.Main && targetState !is Route.Main
+                            val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
+                            val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
+                            (
+                                slideInHorizontally(tween(280, easing = FastOutSlowInEasing), initialOffsetX = enterOffset) +
+                                    fadeIn(tween(220))
+                                ) togetherWith (
+                                slideOutHorizontally(tween(280, easing = FastOutSlowInEasing), targetOffsetX = exitOffset) +
+                                    fadeOut(tween(200))
+                                )
                         }
-                    )
-                    is Route.ConvertSetup -> ConvertSetupScreen(
-                        targetPresetId = route.targetPresetId,
-                        initialInputs = route.inputs,
-                        onBack = { currentRoute = Route.Main },
-                        onStarted = {
-                            currentRoute = Route.Main
-                            selectedMainTabIndex = MorphTab.TASKS.ordinal
-                            showMessage("已加入转换队列，正在后台处理")
-                        },
-                        onShowMessage = showMessage
-                    )
+                    },
+                    label = "routeSlideTransition"
+                ) { route ->
+                    when (route) {
+                        is Route.Main -> renderMainTabs()
+                        is Route.AgentChat -> AgentChatScreen(
+                            onBack = { currentRoute = Route.Main },
+                            onOpenAiSettings = {
+                                currentRoute = Route.Main
+                                selectedMainTabIndex = MorphTab.SETTINGS.ordinal
+                                pendingSettingsSection = SETTINGS_SECTION_AI
+                            },
+                            onOpenTasks = {
+                                currentRoute = Route.Main
+                                selectedMainTabIndex = MorphTab.TASKS.ordinal
+                            }
+                        )
+                        is Route.ConvertSetup -> ConvertSetupScreen(
+                            targetPresetId = route.targetPresetId,
+                            initialInputs = route.inputs,
+                            onBack = { currentRoute = Route.Main },
+                            onStarted = {
+                                currentRoute = Route.Main
+                                selectedMainTabIndex = MorphTab.TASKS.ordinal
+                                showMessage("已加入转换队列，正在后台处理")
+                            },
+                            onShowMessage = showMessage
+                        )
+                    }
                 }
             }
             FirstRunBatteryPrompt()
