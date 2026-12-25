@@ -1128,6 +1128,10 @@ private fun ProcessRow(
     val group = row.group
     val isRunningNow = row.isActiveTurn
     val allTools = remember(group.messages) { group.messages.flatMap { it.toolParts } }
+    // Pending approval / ask_user cards render OUTSIDE the collapsible process area below,
+    // so requesting approval never forces the process card to expand, and deciding never collapses it back.
+    val pendingTools = remember(allTools) { allTools.filter { it.isPendingUserAction() } }
+    val historyTools = remember(allTools) { allTools.filterNot { it.isPendingUserAction() } }
     val reasoningTexts = remember(group.messages) { group.messages.map { it.reasoningContent }.filter { it.isNotBlank() } }
     val liveDraftReasoning = liveDraftParts.filterIsInstance<ChatPart.Reasoning>().joinToString("\n") { it.text }.trim()
 
@@ -1147,122 +1151,159 @@ private fun ProcessRow(
         }
     }
 
-    val hasPending = allTools.any { it.isPendingUserAction() }
-
     var userToggled by remember(row.turnKey) { mutableStateOf(false) }
     var expanded by remember(row.turnKey, defaultExpandedPref) { mutableStateOf(defaultExpandedPref) }
     LaunchedEffect(defaultExpandedPref) {
         if (!userToggled) expanded = defaultExpandedPref
     }
-    // Pending approval/ask_user cards stay visible so action buttons are never hidden.
-    val effectivelyExpanded = expanded || hasPending
-    val isActivePhase = isRunningNow || hasPending
+    val effectivelyExpanded = expanded
 
-    Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        AnimatedContent(
-            targetState = effectivelyExpanded,
-            transitionSpec = {
-                (fadeIn(tween(200)) + expandVertically(tween(260, easing = FastOutSlowInEasing))) togetherWith
-                    (fadeOut(tween(140)) + shrinkVertically(tween(220, easing = FastOutSlowInEasing)))
-            },
-            label = "processCardExpand"
-        ) { isExpanded ->
-            if (isExpanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceBright)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            AnimatedContent(
+                targetState = effectivelyExpanded,
+                transitionSpec = {
+                    (fadeIn(tween(200)) + expandVertically(tween(260, easing = FastOutSlowInEasing))) togetherWith
+                        (fadeOut(tween(140)) + shrinkVertically(tween(220, easing = FastOutSlowInEasing)))
+                },
+                label = "processCardExpand"
+            ) { isExpanded ->
+                if (isExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceBright)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    userToggled = true
+                                    expanded = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("思考与工具过程", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Text(
+                                text = if (isRunningNow) "进行中" else "${allTools.size} 次工具调用",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text("  收起", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+
+                        val allReasoning = if (liveDraftReasoning.isNotBlank()) reasoningTexts + liveDraftReasoning else reasoningTexts
+                        if (allReasoning.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                    .padding(12.dp)
+                            ) {
+                                SelectionContainer {
+                                    Text(
+                                        text = allReasoning.joinToString("\n\n"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        intermediateTexts.forEach { t ->
+                            Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+
+                        if (historyTools.isEmpty() && pendingTools.isNotEmpty()) {
+                            Text(
+                                text = "待确认项已单独列在下方；处理完成后结果会归入此处。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        historyTools.forEach { part ->
+                            ToolPartCard(
+                                tool = part,
+                                sessionFiles = sessionFiles,
+                                onOpenTasks = onOpenTasks,
+                                onApprove = { approved, reason ->
+                                    if (approved) storageGate { managerApproveFromGroup(group.messages, part.toolCallId, true, reason) }
+                                    else managerApproveFromGroup(group.messages, part.toolCallId, false, reason)
+                                },
+                                onAnswer = { answer -> managerAnswerFromGroup(group.messages, part.toolCallId, answer) }
+                            )
+                        }
+                    }
+                } else {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !hasPending) {
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceBright)
+                            .clickable {
                                 userToggled = true
-                                expanded = false
-                            },
+                                expanded = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("思考与工具过程", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        Text(
-                            text = if (isActivePhase) "进行中" else "${allTools.size} 次工具调用",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (!hasPending) {
-                            Text("  收起", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-
-                    val allReasoning = if (liveDraftReasoning.isNotBlank()) reasoningTexts + liveDraftReasoning else reasoningTexts
-                    if (allReasoning.isNotEmpty()) {
-                        Column(
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(12.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
-                            SelectionContainer {
-                                Text(
-                                    text = allReasoning.joinToString("\n\n"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text("过程", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
-                    }
-
-                    intermediateTexts.forEach { t ->
-                        Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-
-                    allTools.forEach { part ->
-                        ToolPartCard(
-                            tool = part,
-                            sessionFiles = sessionFiles,
-                            onOpenTasks = onOpenTasks,
-                            onApprove = { approved, reason ->
-                                if (approved) storageGate { managerApproveFromGroup(group.messages, part.toolCallId, true, reason) }
-                                else managerApproveFromGroup(group.messages, part.toolCallId, false, reason)
-                            },
-                            onAnswer = { answer -> managerAnswerFromGroup(group.messages, part.toolCallId, answer) }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (isRunningNow) "思考与工具进行中（已 ${allTools.size} 次调用 · 点击展开）" else "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        Text("展开", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceBright)
-                        .clickable {
-                            userToggled = true
-                            expanded = true
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text("过程", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    }
-                    Spacer(Modifier.width(10.dp))
+            }
+        }
+
+        if (pendingTools.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceBright)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = if (isRunningNow) "思考与工具进行中（已 ${allTools.size} 次调用 · 点击展开）" else "思考与工具过程（${allTools.size} 次调用${if (reasoningTexts.isNotEmpty()) " · 已思考" else ""}）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "待你处理（${pendingTools.size}）",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    Text("展开", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                pendingTools.forEach { part ->
+                    ToolPartCard(
+                        tool = part,
+                        sessionFiles = sessionFiles,
+                        onOpenTasks = onOpenTasks,
+                        onApprove = { approved, reason ->
+                            if (approved) storageGate { managerApproveFromGroup(group.messages, part.toolCallId, true, reason) }
+                            else managerApproveFromGroup(group.messages, part.toolCallId, false, reason)
+                        },
+                        onAnswer = { answer -> managerAnswerFromGroup(group.messages, part.toolCallId, answer) }
+                    )
                 }
             }
         }
