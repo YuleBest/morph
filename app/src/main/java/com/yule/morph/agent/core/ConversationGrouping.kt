@@ -11,7 +11,7 @@ sealed interface ConversationGroup {
     data class AgentTurn(
         val id: String,
         val messages: List<ChatMessage>,
-        val isActiveTurn: Boolean
+        val isActiveTurn: Boolean = false
     ) : ConversationGroup {
         override val groupKey: String get() = "agent_turn_$id"
     }

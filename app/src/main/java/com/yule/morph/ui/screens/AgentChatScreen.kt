@@ -157,7 +157,7 @@ fun AgentChatScreen(
     val headerItemCount = (if (!configured) 1 else 0) + (if (showWelcome) 5 else 0)
     val deliveryState = remember(uiState.data.messages) { findLatestDelivery(uiState.data.messages) }
     val showShelf = !uiState.isRunning && deliveryState != null
-    val totalLazyItems = headerCount + groups.size + (if (showShelf) 1 else 0)
+    val totalLazyItems = headerItemCount + groups.size + (if (showShelf) 1 else 0)
 
     // Auto-scroll on a new user turn: bring user's question to viewport top, then stop auto-scrolling.
     var handledUserMsgId by remember { mutableStateOf<String?>(null) }
