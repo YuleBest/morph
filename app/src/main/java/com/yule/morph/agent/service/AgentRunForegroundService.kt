@@ -36,14 +36,12 @@ class AgentRunForegroundService : Service() {
                 stopSelf()
             }
         } else {
-            activeCount.incrementAndGet()
             startForegroundCompat(buildNotification())
         }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        activeCount.set(0)
         super.onDestroy()
     }
 
