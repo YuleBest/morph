@@ -831,8 +831,6 @@ fun AgentChatScreen(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送", modifier = Modifier.size(22.dp))
-                    } {
-                        Text("发送")
                     }
                 }
             }

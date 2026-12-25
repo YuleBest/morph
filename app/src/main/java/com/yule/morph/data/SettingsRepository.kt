@@ -45,6 +45,14 @@ object SettingsRepository {
 
     const val DEFAULT_SEED: Int = 0xFF6750A4.toInt()
 
+    const val MIN_CONCURRENCY = 1
+    const val MAX_CONCURRENCY = 8
+    const val MIN_UI_SCALE = 85
+    const val MAX_UI_SCALE = 115
+
+    fun clampTaskConcurrency(value: Int): Int = value.coerceIn(MIN_CONCURRENCY, MAX_CONCURRENCY)
+    fun clampUiScalePercent(value: Int): Int = value.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
+
     private lateinit var prefs: SharedPreferences
 
     private val _darkModeOverride = MutableStateFlow(-1)
@@ -266,11 +274,4 @@ internal fun toggleFavoriteKey(current: List<String>, title: String, max: Int = 
         (listOf(clean) + current).take(max)
     }
 
-    const val MIN_CONCURRENCY = 1
-    const val MAX_CONCURRENCY = 8
-    const val MIN_UI_SCALE = 85
-    const val MAX_UI_SCALE = 115
-
-    fun clampTaskConcurrency(value: Int): Int = value.coerceIn(MIN_CONCURRENCY, MAX_CONCURRENCY)
-    fun clampUiScalePercent(value: Int): Int = value.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
 }
