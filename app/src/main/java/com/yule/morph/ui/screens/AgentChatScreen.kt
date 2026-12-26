@@ -1,10 +1,11 @@
 package com.yule.morph.ui.screens
 
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -12,6 +13,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -139,6 +142,8 @@ import com.yule.morph.job.formatFilterTag
 import com.yule.morph.ui.components.StreamingMarkdownAnswer
 import com.yule.morph.ui.theme.appBackgroundColor
 import com.yule.morph.ui.components.MarkdownText
+import com.yule.morph.ui.components.PredictiveBackContainer
+import com.yule.morph.ui.components.rememberPredictiveBackState
 import com.yule.morph.ui.inputListSaver
 import com.yule.morph.ui.rememberLegacyStoragePermissionGate
 import java.text.SimpleDateFormat
@@ -189,7 +194,8 @@ fun AgentChatScreen(
     var composerFiles by rememberSaveable(stateSaver = inputListSaver) { mutableStateOf<List<InputFileInfo>>(emptyList()) }
     var historySheetOpen by remember { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
-    var tempFilesManagerOpen by remember { mutableStateOf(false) }
+    var tempFilesManagerOpen by rememberSaveable { mutableStateOf(false) }
+    val tempFilesBackState = rememberPredictiveBackState()
 
     val lazyListState = rememberLazyListState()
     val canScrollForward by remember { derivedStateOf { lazyListState.canScrollForward } }
@@ -376,15 +382,7 @@ fun AgentChatScreen(
         label = "bottomBarSlide"
     )
 
-    if (tempFilesManagerOpen) {
-        BackHandler(enabled = true) { tempFilesManagerOpen = false }
-        TempFilesManagerPage(
-            currentSessionId = uiState.data.id,
-            onBack = { tempFilesManagerOpen = false }
-        )
-        return
-    }
-
+    val chatContent: @Composable () -> Unit = {
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = appBackgroundColor(),
@@ -886,6 +884,46 @@ fun AgentChatScreen(
                 )
             }
         }
+        }
+    }
+
+    }
+
+    PredictiveBackContainer(
+        enabled = tempFilesManagerOpen,
+        onBack = { tempFilesManagerOpen = false },
+        state = tempFilesBackState,
+        backgroundContent = chatContent
+    ) {
+        AnimatedContent(
+            targetState = tempFilesManagerOpen,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                if (tempFilesBackState.suppressTransitionForRender) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    val forward = !initialState && targetState
+                    val enterOffset: (Int) -> Int = { fullWidth -> if (forward) fullWidth else -fullWidth }
+                    val exitOffset: (Int) -> Int = { fullWidth -> if (forward) -fullWidth else fullWidth }
+                    (
+                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing), initialOffsetX = enterOffset) +
+                            fadeIn(tween(220))
+                        ) togetherWith (
+                        slideOutHorizontally(tween(280, easing = FastOutSlowInEasing), targetOffsetX = exitOffset) +
+                            fadeOut(tween(200))
+                        )
+                }
+            },
+            label = "tempFilesPageTransition"
+        ) { managerOpen ->
+            if (managerOpen) {
+                TempFilesManagerPage(
+                    currentSessionId = uiState.data.id,
+                    onBack = { tempFilesManagerOpen = false }
+                )
+            } else {
+                chatContent()
+            }
         }
     }
 
