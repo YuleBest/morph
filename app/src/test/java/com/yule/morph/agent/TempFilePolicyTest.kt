@@ -66,7 +66,8 @@ class TempFilePolicyTest {
             toolMsg("submit_conversion_jobs", "{}", """{"ok":true}""", listOf("tDrop")),
             deliverKeep
         )
-        assertEquals(10, TempFilePolicy.clampIdleTurns(1))
+        assertEquals(3, TempFilePolicy.clampIdleTurns(1))
+        assertEquals(10, TempFilePolicy.DEFAULT_IDLE_TURNS)
         assertEquals(3, TempFilePolicy.clampIdleTurns(3))
         assertEquals(50, TempFilePolicy.clampIdleTurns(99))
 
