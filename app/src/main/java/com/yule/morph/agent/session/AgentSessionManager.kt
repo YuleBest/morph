@@ -84,6 +84,7 @@ class AgentSessionManager private constructor(private val appContext: Context) {
 
     private val runtimes = LinkedHashMap<String, Runtime>()
     private val lock = Any()
+    private val tempCleanupMutex = kotlinx.coroutines.sync.Mutex()
 
     private val _activeSessionId = MutableStateFlow("")
     val activeSessionId: StateFlow<String> = _activeSessionId.asStateFlow()
@@ -128,6 +129,8 @@ class AgentSessionManager private constructor(private val appContext: Context) {
         _activeSessionId.value = if (lastId != null && runtimes.containsKey(lastId)) lastId else runtimes.values.first().data.id
         refreshActiveFlows()
         refreshSummaries()
+        val initialRt = currentRuntime()
+        scope.launch { runAutoTempCleanupIfNeeded(initialRt) }
     }
 
     private fun newId(): String = java.util.UUID.randomUUID().toString().replace("-", "").take(20)
@@ -484,6 +487,328 @@ class AgentSessionManager private constructor(private val appContext: Context) {
                     rt.controller = null
                     AgentRunForegroundService.release(appContext)
                 }
+            }
+            scope.launch { runAutoTempCleanupIfNeeded(rt) }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Temporary file management (session refs vs physical App-owned files)
+    // ---------------------------------------------------------------------
+
+    private data class CandidatePair(
+        val candidate: com.yule.morph.agent.core.TempCandidate,
+        val taskIds: Set<String>,
+        val isTaskOutput: Boolean,
+        val canPhysicalDelete: Boolean
+    )
+
+    private suspend fun updateSessionDataLocked(rt: Runtime, transform: (AgentSessionData) -> AgentSessionData) {
+        rt.ioMutex.withLock {
+            val next = transform(rt.data)
+            rt.data = next.copy(updatedAt = System.currentTimeMillis())
+            rt.state.update { it.copy(data = rt.data, awaitingUser = next.messages.lastOrNull()?.isAwaitingUserAction() == true && !it.isRunning) }
+            writeFileSync(rt.data)
+            if (rt.data.id == _activeSessionId.value) _activeUiState.value = rt.state.value
+        }
+        refreshSummaries()
+    }
+
+    private fun isAppPrivateFileUri(uriStr: String): Boolean {
+        val u = runCatching { android.net.Uri.parse(uriStr) }.getOrNull() ?: return false
+        if (u.scheme != "file") return false
+        val path = u.path ?: return false
+        return path.startsWith(appContext.filesDir.absolutePath) || path.startsWith(appContext.cacheDir.absolutePath)
+    }
+
+    private suspend fun queryTempFileSize(uriStr: String, fallback: Long): Long = withContext(Dispatchers.IO) {
+        val u = runCatching { android.net.Uri.parse(uriStr) }.getOrNull() ?: return@withContext fallback.coerceAtLeast(0L)
+        when (u.scheme) {
+            "content" -> {
+                runCatching {
+                    appContext.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                        if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+                    }
+                }.getOrNull()?.takeIf { it >= 0 } ?: fallback.coerceAtLeast(0L)
+            }
+            "file" -> runCatching { java.io.File(u.path ?: "").length() }.getOrDefault(fallback.coerceAtLeast(0L)).coerceAtLeast(0L)
+            else -> fallback.coerceAtLeast(0L)
+        }
+    }
+
+    /** Deletes physical file only if it belongs to App/private cache or MediaStore/task outputs. Returns freed bytes (0 if failed). */
+    private suspend fun deletePhysicalFileSafe(uriStr: String): Long = withContext(Dispatchers.IO) {
+        val u = runCatching { android.net.Uri.parse(uriStr) }.getOrNull() ?: return@withContext 0L
+        try {
+            when (u.scheme) {
+                "file" -> {
+                    val f = java.io.File(u.path ?: return@withContext 0L)
+                    if (!f.isFile) return@withContext 0L
+                    val len = f.length()
+                    if (f.delete()) len else 0L
+                }
+                "content" -> {
+                    val sizeBefore = queryTempFileSize(uriStr, -1L)
+                    val deleted = runCatching {
+                        if (android.provider.DocumentsContract.isDocumentUri(appContext, u)) {
+                            android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, u)
+                        } else {
+                            appContext.contentResolver.delete(u, null, null) > 0
+                        }
+                    }.getOrDefault(false)
+                    if (deleted) sizeBefore.coerceAtLeast(0L) else 0L
+                }
+                else -> 0L
+            }
+        } catch (e: Exception) {
+            0L
+        }
+    }
+
+    private suspend fun collectSessionCandidates(rt: Runtime): List<CandidatePair> {
+        val sessionMap = linkedMapOf<String, CandidatePair>()
+        for (sf in rt.data.files) {
+            val sz = queryTempFileSize(sf.input.uri, sf.input.sizeBytes)
+            val physical = isAppPrivateFileUri(sf.input.uri)
+            sessionMap[sf.input.uri] = CandidatePair(
+                com.yule.morph.agent.core.TempCandidate(sf.input.uri, sf.input.displayName, sz, fileId = sf.fileId),
+                emptySet(),
+                isTaskOutput = false,
+                canPhysicalDelete = physical
+            )
+        }
+
+        // Find all tasks referenced anywhere in this session's tool messages (or deliver_files args).
+        val referencedTaskIds = mutableSetOf<String>()
+        val allTasks = com.yule.morph.job.TaskQueueRepository.tasks.value
+        for (m in rt.data.messages) {
+            for (tp in m.toolParts) {
+                if (tp.taskIds.isNotEmpty()) referencedTaskIds.addAll(tp.taskIds)
+                val args = tp.argumentsJson
+                val out = tp.outputJson.orEmpty()
+                for (t in allTasks) {
+                    if (t.id in referencedTaskIds) continue
+                    if (t.id.isNotEmpty() && (args.contains(t.id) || out.contains(t.id))) referencedTaskIds.add(t.id)
+                }
+            }
+        }
+
+        val outputMap = linkedMapOf<String, CandidatePair>()
+        for (task in allTasks) {
+            if (task.id !in referencedTaskIds || task.isActive) continue
+            val entries = runCatching { com.yule.morph.job.OutputFileHelper.taskOutputEntries(task) }.getOrDefault(emptyList())
+            for (e in entries) {
+                val sz = queryTempFileSize(e.uri, e.sizeBytes)
+                val existing = outputMap[e.uri]
+                val mergedTasks = (existing?.taskIds ?: emptySet()) + task.id
+                outputMap[e.uri] = CandidatePair(
+                    com.yule.morph.agent.core.TempCandidate(e.uri, e.name, sz, fileId = null, taskId = task.id),
+                    mergedTasks,
+                    isTaskOutput = true,
+                    canPhysicalDelete = true
+                )
+            }
+        }
+
+        // Merge by uri: prefer carrying session fileId so session ref cleanup also removes it, and union taskIds.
+        val merged = linkedMapOf<String, CandidatePair>()
+        for (p in sessionMap.values + outputMap.values) {
+            val key = p.candidate.uri
+            val prev = merged[key]
+            if (prev == null) {
+                merged[key] = p
+            } else {
+                merged[key] = prev.copy(
+                    candidate = prev.candidate.copy(
+                        sizeBytes = maxOf(prev.candidate.sizeBytes, p.candidate.sizeBytes),
+                        fileId = prev.candidate.fileId ?: p.candidate.fileId,
+                        taskId = prev.candidate.taskId ?: p.candidate.taskId
+                    ),
+                    taskIds = prev.taskIds + p.taskIds,
+                    canPhysicalDelete = prev.canPhysicalDelete || p.canPhysicalDelete
+                )
+            }
+        }
+        return merged.values.toList()
+    }
+
+    private fun expandedProtectedUris(rt: Runtime, candidates: List<CandidatePair>, prot: com.yule.morph.agent.core.DeliveredProtection): Set<String> {
+        val out = prot.uris.toMutableSet()
+        for (c in candidates) {
+            val taskProtected = c.taskIds.any { it in prot.taskIds } || (c.candidate.taskId != null && c.candidate.taskId in prot.taskIds)
+            val fileProtected = c.candidate.fileId != null && c.candidate.fileId in prot.fileIds
+            if (taskProtected || fileProtected) out.add(c.candidate.uri)
+        }
+        return out
+    }
+
+    private suspend fun buildProtectedUriUniverse(targetRts: List<Runtime>, allRts: List<Runtime>, keepNonTargetSessionUris: Boolean): Set<String> {
+        val set = mutableSetOf<String>()
+        val targetIds = targetRts.map { it.data.id }.toSet()
+        for (rt in allRts) {
+            val cands = collectSessionCandidates(rt)
+            val prot = com.yule.morph.agent.core.TempFilePolicy.computeDeliveredProtection(rt.data.messages)
+            set.addAll(expandedProtectedUris(rt, cands, prot))
+            if (keepNonTargetSessionUris && rt.data.id !in targetIds) {
+                rt.data.files.forEach { set.add(it.input.uri) }
+            }
+        }
+        return set
+    }
+
+    suspend fun inspectTempFiles(allSessions: Boolean): TempFilesOverview = withContext(Dispatchers.IO) {
+        val allRts = synchronized(lock) { runtimes.values.toList() }
+        val targetRts = if (allSessions) allRts else allRts.filter { it.data.id == _activeSessionId.value }.ifEmpty { listOf(currentRuntime()) }
+        val keepPhysicalUris = buildProtectedUriUniverse(targetRts, allRts, keepNonTargetSessionUris = true)
+
+        val allItems = mutableListOf<TempFileItemView>()
+        var totalBytes = 0L
+        var cleanableBytes = 0L
+        var cleanableCount = 0
+        var protectedCount = 0
+        var protectedBytes = 0L
+        val physicalUrisToCount = linkedSetOf<String>()
+        var physicalCleanableBytes = 0L
+
+        for (rt in targetRts) {
+            val cands = collectSessionCandidates(rt)
+            val prot = com.yule.morph.agent.core.TempFilePolicy.computeDeliveredProtection(rt.data.messages)
+            val protUris = expandedProtectedUris(rt, cands, prot)
+            for (cp in cands) {
+                val c = cp.candidate
+                val isProtected = c.uri in protUris
+                val canPhys = cp.canPhysicalDelete && c.uri !in keepPhysicalUris
+                val tag = when {
+                    isProtected -> "已交付保护"
+                    canPhys -> "未交付产物/临时文件（物理删除）"
+                    else -> "仅解除会话引用（保留原件）"
+                }
+                totalBytes += c.sizeBytes.coerceAtLeast(0L)
+                if (isProtected) {
+                    protectedCount++
+                    protectedBytes += c.sizeBytes.coerceAtLeast(0L)
+                } else {
+                    cleanableCount++
+                    cleanableBytes += c.sizeBytes.coerceAtLeast(0L)
+                    if (canPhys) physicalUrisToCount.add(c.uri)
+                }
+                allItems.add(
+                    TempFileItemView(
+                        uri = c.uri,
+                        name = c.displayName.ifBlank { "文件" },
+                        sizeBytes = c.sizeBytes,
+                        cleanable = !isProtected,
+                        protectedFile = isProtected,
+                        physicalDelete = canPhys,
+                        tagLabel = tag
+                    )
+                )
+            }
+        }
+        for (u in physicalUrisToCount) {
+            // Sum size once per physical uri (find matching view size)
+            val size = allItems.firstOrNull { it.uri == u }?.sizeBytes ?: 0L
+            physicalCleanableBytes += size.coerceAtLeast(0L)
+        }
+        val sortedItems = allItems.sortedWith(compareByDescending<TempFileItemView> { it.cleanable }.thenByDescending { it.sizeBytes })
+        TempFilesOverview(
+            totalBytes = totalBytes,
+            totalCount = allItems.size,
+            cleanableBytes = cleanableBytes,
+            cleanableCount = cleanableCount,
+            protectedCount = protectedCount,
+            protectedBytes = protectedBytes,
+            physicalCleanableBytes = physicalCleanableBytes,
+            items = sortedItems
+        )
+    }
+
+    suspend fun cleanTempFilesManual(allSessions: Boolean): TempCleanupResult = withContext(Dispatchers.IO) {
+        tempCleanupMutex.withLock {
+            val allRts = synchronized(lock) { runtimes.values.toList() }
+            val targetRts = if (allSessions) allRts else allRts.filter { it.data.id == _activeSessionId.value }.ifEmpty { listOf(currentRuntime()) }
+            val keepPhysicalUris = buildProtectedUriUniverse(targetRts, allRts, keepNonTargetSessionUris = true)
+
+            var removedRefs = 0
+            val physicalUrisToDelete = linkedSetOf<String>()
+
+            for (rt in targetRts) {
+                val cands = collectSessionCandidates(rt)
+                val prot = com.yule.morph.agent.core.TempFilePolicy.computeDeliveredProtection(rt.data.messages)
+                val protUris = expandedProtectedUris(rt, cands, prot)
+                for (cp in cands) {
+                    val c = cp.candidate
+                    if (c.uri in protUris) continue
+                    if (cp.canPhysicalDelete && c.uri !in keepPhysicalUris) physicalUrisToDelete.add(c.uri)
+                }
+                val removeFileIds = cands.filter { cp -> !cp.isTaskOutput && cp.candidate.uri !in protUris }
+                    .mapNotNull { it.candidate.fileId }.toSet()
+                if (removeFileIds.isNotEmpty()) {
+                    removedRefs += rt.data.files.count { it.fileId in removeFileIds }
+                    updateSessionDataLocked(rt) { data ->
+                        data.copy(
+                            files = data.files.filterNot { it.fileId in removeFileIds },
+                            messages = data.messages.map { m ->
+                                if (m.attachedFileIds.any { it in removeFileIds }) m.copy(attachedFileIds = m.attachedFileIds.filterNot { it in removeFileIds }) else m
+                            }
+                        )
+                    }
+                }
+            }
+
+            var deletedPhysical = 0
+            var freedBytes = 0L
+            for (uri in physicalUrisToDelete) {
+                val freed = deletePhysicalFileSafe(uri)
+                if (freed > 0L) {
+                    deletedPhysical++
+                    freedBytes += freed
+                }
+            }
+            refreshActiveFlows()
+            refreshSummaries()
+            TempCleanupResult(removedSessionRefs = removedRefs, deletedPhysicalFiles = deletedPhysical, freedBytes = freedBytes)
+        }
+    }
+
+    private suspend fun runAutoTempCleanupIfNeeded(rt: Runtime) {
+        if (!AiSettingsRepository.tempAutoCleanupEnabled.value) return
+        if (rt.state.value.isRunning) return
+        val turns = com.yule.morph.agent.core.TempFilePolicy.clampIdleTurns(AiSettingsRepository.tempAutoCleanupTurns.value)
+        tempCleanupMutex.withLock {
+            if (rt.state.value.isRunning) return@withLock
+            val allRts = synchronized(lock) { runtimes.values.toList() }
+            val keepPhysicalUris = buildProtectedUriUniverse(listOf(rt), allRts, keepNonTargetSessionUris = true)
+            val cands = collectSessionCandidates(rt)
+            val protection = com.yule.morph.agent.core.TempFilePolicy.computeDeliveredProtection(rt.data.messages)
+            val cleanCandidates = com.yule.morph.agent.core.TempFilePolicy.selectAutoCleanup(
+                cands.map { it.candidate },
+                rt.data.messages,
+                turns
+            )
+            if (cleanCandidates.isEmpty()) return@withLock
+
+            val protUris = expandedProtectedUris(rt, cands, protection)
+            val cleanFileIds = cleanCandidates.mapNotNull { c ->
+                c.fileId?.takeIf { rt.data.files.any { f -> f.fileId == c.fileId } && c.uri !in protUris }
+            }.toSet()
+
+            if (cleanFileIds.isNotEmpty()) {
+                updateSessionDataLocked(rt) { data ->
+                    data.copy(
+                        files = data.files.filterNot { it.fileId in cleanFileIds },
+                        messages = data.messages.map { m ->
+                            if (m.attachedFileIds.any { it in cleanFileIds }) m.copy(attachedFileIds = m.attachedFileIds.filterNot { it in cleanFileIds }) else m
+                        }
+                    )
+                }
+            }
+            val physicalUris = cleanCandidates.filter { c ->
+                val pair = cands.firstOrNull { it.candidate.uri == c.uri }
+                pair != null && pair.canPhysicalDelete && c.uri !in keepPhysicalUris
+            }.map { it.uri }.distinct()
+            for (uri in physicalUris) {
+                deletePhysicalFileSafe(uri)
             }
         }
     }

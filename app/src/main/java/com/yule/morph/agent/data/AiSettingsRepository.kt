@@ -42,6 +42,8 @@ object AiSettingsRepository {
     private const val KEY_REASONING_DEFAULT_EXPANDED = "reasoning_default_expanded"
     private const val KEY_AGENT_BOTTOM_TAB = "agent_bottom_tab_enabled"
     private const val KEY_SHOW_BACK_TO_BOTTOM = "agent_show_back_to_bottom"
+    private const val KEY_TEMP_AUTO_CLEANUP = "agent_temp_auto_cleanup_enabled"
+    private const val KEY_TEMP_AUTO_TURNS = "agent_temp_auto_cleanup_turns"
 
     val providerPresets: List<ProviderPreset> = listOf(
         ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", listOf("deepseek-chat", "deepseek-reasoner")),
@@ -145,6 +147,12 @@ object AiSettingsRepository {
     private val _showBackToBottomButton = MutableStateFlow(true)
     val showBackToBottomButton: StateFlow<Boolean> = _showBackToBottomButton.asStateFlow()
 
+    private val _tempAutoCleanupEnabled = MutableStateFlow(false)
+    val tempAutoCleanupEnabled: StateFlow<Boolean> = _tempAutoCleanupEnabled.asStateFlow()
+
+    private val _tempAutoCleanupTurns = MutableStateFlow(com.yule.morph.agent.core.TempFilePolicy.DEFAULT_IDLE_TURNS)
+    val tempAutoCleanupTurns: StateFlow<Int> = _tempAutoCleanupTurns.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (initialized) return
@@ -198,6 +206,8 @@ object AiSettingsRepository {
         _reasoningDefaultExpanded.value = prefs.getBoolean(KEY_REASONING_DEFAULT_EXPANDED, false)
         _agentBottomTabEnabled.value = prefs.getBoolean(KEY_AGENT_BOTTOM_TAB, true)
         _showBackToBottomButton.value = prefs.getBoolean(KEY_SHOW_BACK_TO_BOTTOM, true)
+        _tempAutoCleanupEnabled.value = prefs.getBoolean(KEY_TEMP_AUTO_CLEANUP, false)
+        _tempAutoCleanupTurns.value = com.yule.morph.agent.core.TempFilePolicy.clampIdleTurns(prefs.getInt(KEY_TEMP_AUTO_TURNS, com.yule.morph.agent.core.TempFilePolicy.DEFAULT_IDLE_TURNS))
 
         val rawOverrides = prefs.getString(KEY_TOOL_PERM_OVERRIDES, null)
         val decodedOverrides = runCatching {
@@ -558,6 +568,17 @@ object AiSettingsRepository {
     fun setShowBackToBottomButton(value: Boolean) {
         _showBackToBottomButton.value = value
         prefs.edit().putBoolean(KEY_SHOW_BACK_TO_BOTTOM, value).apply()
+    }
+
+    fun setTempAutoCleanupEnabled(value: Boolean) {
+        _tempAutoCleanupEnabled.value = value
+        prefs.edit().putBoolean(KEY_TEMP_AUTO_CLEANUP, value).apply()
+    }
+
+    fun setTempAutoCleanupTurns(value: Int) {
+        val v = com.yule.morph.agent.core.TempFilePolicy.clampIdleTurns(value)
+        _tempAutoCleanupTurns.value = v
+        prefs.edit().putInt(KEY_TEMP_AUTO_TURNS, v).apply()
     }
 
     fun setMaxSteps(value: Int) {

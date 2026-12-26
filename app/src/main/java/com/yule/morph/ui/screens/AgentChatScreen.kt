@@ -1,6 +1,7 @@
 package com.yule.morph.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -188,6 +189,7 @@ fun AgentChatScreen(
     var composerFiles by rememberSaveable(stateSaver = inputListSaver) { mutableStateOf<List<InputFileInfo>>(emptyList()) }
     var historySheetOpen by remember { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
+    var tempFilesManagerOpen by remember { mutableStateOf(false) }
 
     val lazyListState = rememberLazyListState()
     val canScrollForward by remember { derivedStateOf { lazyListState.canScrollForward } }
@@ -373,6 +375,15 @@ fun AgentChatScreen(
         animationSpec = tween(240, easing = FastOutSlowInEasing),
         label = "bottomBarSlide"
     )
+
+    if (tempFilesManagerOpen) {
+        BackHandler(enabled = true) { tempFilesManagerOpen = false }
+        TempFilesManagerPage(
+            currentSessionId = uiState.data.id,
+            onBack = { tempFilesManagerOpen = false }
+        )
+        return
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -676,6 +687,13 @@ fun AgentChatScreen(
                                 onClick = {
                                     overflowOpen = false
                                     onOpenAiSettings()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("临时文件管理") },
+                                onClick = {
+                                    overflowOpen = false
+                                    tempFilesManagerOpen = true
                                 }
                             )
                             HorizontalDivider()
