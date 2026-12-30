@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -95,7 +96,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.TopAppBarDefaults
@@ -113,6 +116,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
@@ -126,6 +131,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import com.yule.morph.BuildConfig
 import com.yule.morph.agent.core.ChatMessage
 import com.yule.morph.agent.core.ChatPart
+import com.yule.morph.agent.core.AnswerTraceKind
+import com.yule.morph.agent.core.AnswerTraceStage
 import com.yule.morph.agent.core.ChatRow
 import com.yule.morph.agent.core.ChatRowsBuilder
 import com.yule.morph.agent.core.ConversationGroup
@@ -193,21 +200,212 @@ private fun AnswerActionButton(
 private fun AnswerMetric(
     icon: ImageVector,
     contentDescription: String,
-    value: String
+    value: String,
+    onClick: (() -> Unit)? = null
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val tint = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val base = Modifier
+        .clip(RoundedCornerShape(6.dp))
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(vertical = 2.dp)
+    Row(modifier = base, verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
             modifier = Modifier.size(14.dp)
         )
         Spacer(Modifier.width(2.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = tint,
             maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun AnswerTraceSheet(answer: ChatRow.Answer) {
+    val trace = answer.trace
+    val total = answer.elapsedMs.coerceAtLeast(0L)
+    val modelMs = trace.filter { it.kind == AnswerTraceKind.MODEL }.sumOf { it.durationMs }
+    val toolMs = trace.filter { it.kind == AnswerTraceKind.TOOL }.sumOf { it.durationMs }
+    val modelColor = MaterialTheme.colorScheme.primary
+    val toolColor = MaterialTheme.colorScheme.tertiary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 20.dp)
+    ) {
+        Text("本轮耗时", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = formatElapsedDuration(total),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(14.dp))
+        Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+            val radius = CornerRadius(size.height / 2f, size.height / 2f)
+            drawRoundRect(color = trackColor, cornerRadius = radius)
+            if (total > 0L) {
+                trace.forEach { stage ->
+                    val startX = size.width * stage.startMs.toFloat() / total.toFloat()
+                    val rawWidth = size.width * stage.durationMs.toFloat() / total.toFloat()
+                    val width = rawWidth.coerceAtLeast(2f).coerceAtMost((size.width - startX).coerceAtLeast(0f))
+                    if (width > 0f) {
+                        drawRoundRect(
+                            color = if (stage.kind == AnswerTraceKind.MODEL) modelColor else toolColor,
+                            topLeft = Offset(startX, 0f),
+                            size = Size(width, size.height),
+                            cornerRadius = radius
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TraceLegendDot(color = modelColor, text = "模型 ${formatElapsedDuration(modelMs)}")
+            TraceLegendDot(color = toolColor, text = "工具 ${formatElapsedDuration(toolMs)}")
+        }
+        Spacer(Modifier.height(18.dp))
+        if (trace.isEmpty()) {
+            Text(
+                text = "暂无阶段耗时记录（旧会话或未记录到阶段数据）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                trace.forEach { stage ->
+                    TraceStageRow(stage = stage, total = total)
+                }
+            }
+        }
+        answer.usage?.let { u ->
+            Spacer(Modifier.height(18.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    TraceUsageCell(label = "输入", value = u.promptTokens.toString())
+                    TraceUsageCell(label = "输出", value = u.completionTokens.toString())
+                    val totalTokens = if (u.totalTokens > 0) u.totalTokens else u.promptTokens + u.completionTokens
+                    TraceUsageCell(label = "合计", value = totalTokens.toString())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TraceLegendDot(color: androidx.compose.ui.graphics.Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(color)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(text = text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TraceStageRow(stage: AnswerTraceStage, total: Long) {
+    val isModel = stage.kind == AnswerTraceKind.MODEL
+    val accent = if (isModel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+    val container = if (isModel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer
+    val onContainer = if (isModel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    Row(verticalAlignment = Alignment.Top) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = container,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isModel) Icons.Rounded.AutoAwesome else Icons.Rounded.Build,
+                    contentDescription = null,
+                    tint = onContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stage.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = formatElapsedDuration(stage.durationMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            if (stage.detail.isNotBlank()) {
+                Text(
+                    text = stage.detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Canvas(modifier = Modifier.fillMaxWidth().height(4.dp)) {
+                val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                drawRoundRect(color = trackColor, cornerRadius = radius)
+                if (total > 0L) {
+                    val startX = size.width * stage.startMs.toFloat() / total.toFloat()
+                    val rawWidth = size.width * stage.durationMs.toFloat() / total.toFloat()
+                    val width = rawWidth.coerceAtLeast(2f).coerceAtMost((size.width - startX).coerceAtLeast(0f))
+                    if (width > 0f) {
+                        drawRoundRect(
+                            color = accent,
+                            topLeft = Offset(startX, 0f),
+                            size = Size(width, size.height),
+                            cornerRadius = radius
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TraceUsageCell(label: String, value: String) {
+    Column {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -256,6 +454,7 @@ fun AgentChatScreen(
     var historySheetOpen by remember { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
     var tempFilesManagerOpen by rememberSaveable { mutableStateOf(false) }
+    var traceSheetAnswer by remember { mutableStateOf<ChatRow.Answer?>(null) }
     val tempFilesBackState = rememberPredictiveBackState()
 
     val lazyListState = rememberLazyListState()
@@ -573,9 +772,6 @@ fun AgentChatScreen(
                                                 onClick = {
                                                     if (manager.regenerateLastAnswer()) {
                                                         barsVisible = true
-                                                        toast("正在重新回答")
-                                                    } else {
-                                                        toast("当前无法重新回答")
                                                     }
                                                 }
                                             )
@@ -588,9 +784,6 @@ fun AgentChatScreen(
                                                         composerText = recalled.text
                                                         composerFiles = recalled.attachments
                                                         barsVisible = true
-                                                        toast("已撤回，输入已放回输入框")
-                                                    } else {
-                                                        toast("当前无法撤回")
                                                     }
                                                 }
                                             )
@@ -619,7 +812,8 @@ fun AgentChatScreen(
                                             AnswerMetric(
                                                 icon = Icons.Rounded.Timer,
                                                 contentDescription = "回答耗时",
-                                                value = formatElapsedDuration(row.elapsedMs)
+                                                value = formatElapsedDuration(row.elapsedMs),
+                                                onClick = if (row.trace.isNotEmpty()) ({ traceSheetAnswer = row }) else null
                                             )
                                         }
                                     }
@@ -1043,6 +1237,12 @@ fun AgentChatScreen(
             } else {
                 chatContent()
             }
+        }
+    }
+
+    traceSheetAnswer?.let { answer ->
+        ModalBottomSheet(onDismissRequest = { traceSheetAnswer = null }) {
+            AnswerTraceSheet(answer = answer)
         }
     }
 

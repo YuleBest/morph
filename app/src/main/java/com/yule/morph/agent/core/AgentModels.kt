@@ -66,7 +66,8 @@ sealed interface ChatPart {
         val state: ToolExecState = ToolExecState.READY,
         val outputJson: String? = null,
         val summary: String = "",
-        val taskIds: List<String> = emptyList()
+        val taskIds: List<String> = emptyList(),
+        val elapsedMs: Long = -1L // -1 = not recorded (e.g. denied or legacy session)
     ) : ChatPart {
         val isSettled: Boolean get() = outputJson != null
     }

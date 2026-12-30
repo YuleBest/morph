@@ -116,6 +116,37 @@ class ChatRowsBuilderTest {
     }
 
     @Test
+    fun answerTraceContainsOrderedModelAndToolStages() {
+        val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("查时间")))
+        val a1 = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Reasoning("先看时间"),
+                ChatPart.Tool("t1", "get_current_time", "{}", outputJson = "{}", summary = "已获取", elapsedMs = 40L)
+            ),
+            elapsedMs = 900L
+        )
+        val a2 = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(ChatPart.Text("现在是 12 点。")),
+            elapsedMs = 600L
+        )
+        val rows = ChatRowsBuilder.build(listOf(u, a1, a2), false, false, emptyList(), null, false)
+        val answer = rows.filterIsInstance<ChatRow.Answer>().single()
+        assertEquals(1540L, answer.elapsedMs)
+        assertEquals(3, answer.trace.size)
+        assertEquals(com.yule.morph.agent.core.AnswerTraceKind.MODEL, answer.trace[0].kind)
+        assertEquals("思考", answer.trace[0].title)
+        assertEquals(900L, answer.trace[0].startMs)
+        assertEquals(com.yule.morph.agent.core.AnswerTraceKind.TOOL, answer.trace[1].kind)
+        assertEquals(900L, answer.trace[1].startMs)
+        assertEquals(40L, answer.trace[1].durationMs)
+        assertEquals("回复", answer.trace[2].title)
+        assertEquals(940L, answer.trace[2].startMs)
+        assertEquals(600L, answer.trace[2].durationMs)
+    }
+
+    @Test
     fun thinkingAndToolsStayInterleavedInOriginalOrderInsideOneSegment() {
         val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("查一下")))
         val m = ChatMessage(

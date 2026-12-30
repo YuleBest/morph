@@ -60,7 +60,8 @@ sealed interface ChatRow {
         val finalText: String,
         val isLive: Boolean,
         val usage: TokenUsage?,
-        val elapsedMs: Long = 0L
+        val elapsedMs: Long = 0L,
+        val trace: List<AnswerTraceStage> = emptyList()
     ) : ChatRow {
         override val key: String get() = "answer_$turnKey"
     }
@@ -69,6 +70,17 @@ sealed interface ChatRow {
         override val key: String get() = "delivery_${state.sourceMessageId}"
     }
 }
+
+enum class AnswerTraceKind { MODEL, TOOL }
+
+/** One timed stage inside an assistant turn (a model round or a tool execution). */
+data class AnswerTraceStage(
+    val kind: AnswerTraceKind,
+    val title: String,
+    val detail: String,
+    val durationMs: Long,
+    val startMs: Long
+)
 
 object ChatRowsBuilder {
     val suggestionsData: List<Triple<String, String, String>> = listOf(
@@ -171,14 +183,18 @@ object ChatRowsBuilder {
 
                     if (finalText.isNotBlank() || isLiveAnswer) {
                         val usage = if (!isActiveTurn) group.messages.lastOrNull { it.usage != null }?.usage else null
-                        val elapsedMs = if (!isActiveTurn) group.messages.sumOf { it.elapsedMs } else 0L
+                        val trace = if (!isActiveTurn) buildAnswerTrace(group.messages) else emptyList()
+                        val elapsedMs = if (!isActiveTurn) {
+                            trace.sumOf { it.durationMs }.takeIf { it > 0L } ?: group.messages.sumOf { it.elapsedMs }
+                        } else 0L
                         rows.add(
                             ChatRow.Answer(
                                 turnKey = turnKey,
                                 finalText = finalText,
                                 isLive = isLiveAnswer,
                                 usage = usage,
-                                elapsedMs = elapsedMs
+                                elapsedMs = elapsedMs,
+                                trace = trace
                             )
                         )
                     }
@@ -191,4 +207,33 @@ object ChatRowsBuilder {
         }
         return rows
     }
+    /** Builds ordered per-stage timings for a completed assistant turn. */
+    fun buildAnswerTrace(messages: List<ChatMessage>): List<AnswerTraceStage> {
+        val stages = mutableListOf<AnswerTraceStage>()
+        var cursor = 0L
+        messages.forEach { msg ->
+            val tools = msg.toolParts
+            if (msg.elapsedMs > 0L) {
+                val isToolRound = tools.isNotEmpty()
+                val title = if (isToolRound) "思考" else "回复"
+                val detail = if (isToolRound) "决定调用 ${tools.size} 个工具" else ""
+                stages += AnswerTraceStage(AnswerTraceKind.MODEL, title, detail, msg.elapsedMs, cursor)
+                cursor += msg.elapsedMs
+            }
+            tools.forEach { tool ->
+                if (tool.elapsedMs >= 0L) {
+                    stages += AnswerTraceStage(
+                        kind = AnswerTraceKind.TOOL,
+                        title = "工具 · ${tool.toolName}",
+                        detail = tool.summary,
+                        durationMs = tool.elapsedMs,
+                        startMs = cursor
+                    )
+                    cursor += tool.elapsedMs
+                }
+            }
+        }
+        return stages
+    }
+
 }

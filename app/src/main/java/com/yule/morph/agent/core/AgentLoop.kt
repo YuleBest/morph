@@ -516,7 +516,8 @@ class AgentLoop(
             onEvent(AgentLoopEvent.StatusChanged("正在执行工具：${part.toolName}…"))
 
             val tool = tools.firstOrNull { it.name == part.toolName }
-            val result: ChatPart.Tool = try {
+            val toolStartNs = System.nanoTime()
+            val rawResult: ChatPart.Tool = try {
                 if (tool == null) {
                     running.copy(
                         outputJson = buildJsonObject {
@@ -562,6 +563,8 @@ class AgentLoop(
                 )
             }
 
+            val toolElapsedMs = ((System.nanoTime() - toolStartNs) / 1_000_000L).coerceAtLeast(0L)
+            val result = rawResult.copy(elapsedMs = toolElapsedMs)
             replacePart(result)
             onEvent(AgentLoopEvent.ToolUpdated(messageId, result))
             persist()
