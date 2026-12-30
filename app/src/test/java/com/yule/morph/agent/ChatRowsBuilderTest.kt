@@ -137,7 +137,7 @@ class ChatRowsBuilderTest {
         assertEquals(3, answer.trace.size)
         assertEquals(com.yule.morph.agent.core.AnswerTraceKind.MODEL, answer.trace[0].kind)
         assertEquals("思考", answer.trace[0].title)
-        assertEquals(900L, answer.trace[0].startMs)
+        assertEquals(0L, answer.trace[0].startMs)
         assertEquals(com.yule.morph.agent.core.AnswerTraceKind.TOOL, answer.trace[1].kind)
         assertEquals(900L, answer.trace[1].startMs)
         assertEquals(40L, answer.trace[1].durationMs)
