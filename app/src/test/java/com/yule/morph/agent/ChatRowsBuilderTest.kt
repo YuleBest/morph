@@ -147,6 +147,26 @@ class ChatRowsBuilderTest {
     }
 
     @Test
+    fun legacyToolWithoutTimingStillAppearsAsUnknownStage() {
+        val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("转图")))
+        val a = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Tool("t1", "inspect_files", "{}", outputJson = "{}", summary = "已检查"),
+                ChatPart.Text("完成")
+            ),
+            elapsedMs = 500L
+        )
+        val rows = ChatRowsBuilder.build(listOf(u, a), false, false, emptyList(), null, false)
+        val trace = rows.filterIsInstance<ChatRow.Answer>().single().trace
+        assertEquals(2, trace.size)
+        assertEquals(com.yule.morph.agent.core.AnswerTraceKind.MODEL, trace[0].kind)
+        assertEquals(com.yule.morph.agent.core.AnswerTraceKind.TOOL, trace[1].kind)
+        assertEquals(false, trace[1].durationKnown)
+        assertEquals("工具 · inspect_files", trace[1].title)
+    }
+
+    @Test
     fun thinkingAndToolsStayInterleavedInOriginalOrderInsideOneSegment() {
         val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("查一下")))
         val m = ChatMessage(

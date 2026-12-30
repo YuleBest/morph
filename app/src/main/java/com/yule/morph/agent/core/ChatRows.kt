@@ -79,7 +79,8 @@ data class AnswerTraceStage(
     val title: String,
     val detail: String,
     val durationMs: Long,
-    val startMs: Long
+    val startMs: Long,
+    val durationKnown: Boolean = true
 )
 
 object ChatRowsBuilder {
@@ -221,16 +222,16 @@ object ChatRowsBuilder {
                 cursor += msg.elapsedMs
             }
             tools.forEach { tool ->
-                if (tool.elapsedMs >= 0L) {
-                    stages += AnswerTraceStage(
-                        kind = AnswerTraceKind.TOOL,
-                        title = "工具 · ${tool.toolName}",
-                        detail = tool.summary,
-                        durationMs = tool.elapsedMs,
-                        startMs = cursor
-                    )
-                    cursor += tool.elapsedMs
-                }
+                val known = tool.elapsedMs >= 0L
+                stages += AnswerTraceStage(
+                    kind = AnswerTraceKind.TOOL,
+                    title = "工具 · ${tool.toolName}",
+                    detail = tool.summary,
+                    durationMs = if (known) tool.elapsedMs else 0L,
+                    startMs = cursor,
+                    durationKnown = known
+                )
+                if (known) cursor += tool.elapsedMs
             }
         }
         return stages

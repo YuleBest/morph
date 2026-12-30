@@ -230,7 +230,8 @@ private fun AnswerTraceSheet(answer: ChatRow.Answer) {
     val trace = answer.trace
     val total = answer.elapsedMs.coerceAtLeast(0L)
     val modelMs = trace.filter { it.kind == AnswerTraceKind.MODEL }.sumOf { it.durationMs }
-    val toolMs = trace.filter { it.kind == AnswerTraceKind.TOOL }.sumOf { it.durationMs }
+    val toolMs = trace.filter { it.kind == AnswerTraceKind.TOOL && it.durationKnown }.sumOf { it.durationMs }
+    val hasUnknownTool = trace.any { it.kind == AnswerTraceKind.TOOL && !it.durationKnown }
     val modelColor = MaterialTheme.colorScheme.primary
     val toolColor = MaterialTheme.colorScheme.tertiary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
@@ -255,6 +256,7 @@ private fun AnswerTraceSheet(answer: ChatRow.Answer) {
             drawRoundRect(color = trackColor, cornerRadius = radius)
             if (total > 0L) {
                 trace.forEach { stage ->
+                    if (!stage.durationKnown) return@forEach
                     val startX = size.width * stage.startMs.toFloat() / total.toFloat()
                     val rawWidth = size.width * stage.durationMs.toFloat() / total.toFloat()
                     val width = rawWidth.coerceAtLeast(2f).coerceAtMost((size.width - startX).coerceAtLeast(0f))
@@ -272,7 +274,10 @@ private fun AnswerTraceSheet(answer: ChatRow.Answer) {
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TraceLegendDot(color = modelColor, text = "模型 ${formatElapsedDuration(modelMs)}")
-            TraceLegendDot(color = toolColor, text = "工具 ${formatElapsedDuration(toolMs)}")
+            TraceLegendDot(
+                color = toolColor,
+                text = if (hasUnknownTool && toolMs == 0L) "工具 未记录" else "工具 ${formatElapsedDuration(toolMs)}"
+            )
         }
         Spacer(Modifier.height(18.dp))
         if (trace.isEmpty()) {
@@ -357,7 +362,7 @@ private fun TraceStageRow(stage: AnswerTraceStage, total: Long) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = formatElapsedDuration(stage.durationMs),
+                    text = if (stage.durationKnown) formatElapsedDuration(stage.durationMs) else "未记录",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -376,7 +381,7 @@ private fun TraceStageRow(stage: AnswerTraceStage, total: Long) {
             Canvas(modifier = Modifier.fillMaxWidth().height(4.dp)) {
                 val radius = CornerRadius(size.height / 2f, size.height / 2f)
                 drawRoundRect(color = trackColor, cornerRadius = radius)
-                if (total > 0L) {
+                if (total > 0L && stage.durationKnown) {
                     val startX = size.width * stage.startMs.toFloat() / total.toFloat()
                     val rawWidth = size.width * stage.durationMs.toFloat() / total.toFloat()
                     val width = rawWidth.coerceAtLeast(2f).coerceAtMost((size.width - startX).coerceAtLeast(0f))
