@@ -68,6 +68,11 @@ data class SessionSummary(
     val messageCount: Int
 )
 
+data class RecalledTurn(
+    val text: String,
+    val attachments: List<InputFileInfo>
+)
+
 data class SessionUiState(
     val data: AgentSessionData = AgentSessionData(id = "placeholder"),
     val draftParts: List<ChatPart> = emptyList(),
@@ -240,6 +245,48 @@ class AgentSessionManager private constructor(private val appContext: Context) {
         scope.launch { persist(rt) }
         launchRun(rt)
         return null
+    }
+
+    /** Removes the trailing assistant turn after the latest user message and asks the model to answer again. */
+    fun regenerateLastAnswer(): Boolean {
+        val rt = currentRuntime()
+        if (rt.job?.isActive == true || rt.state.value.isRunning) return false
+        val messages = rt.data.messages
+        val lastUserIdx = messages.indexOfLast { it.role == MessageRole.USER && !it.isInternal }
+        if (lastUserIdx < 0) return false
+        if (lastUserIdx == messages.lastIndex) return false
+        if (messages[lastUserIdx].isAwaitingUserAction()) return false
+        val kept = messages.subList(0, lastUserIdx + 1).toList()
+        rt.data = rt.data.copy(messages = kept)
+        rt.state.update { it.copy(data = rt.data, draftParts = emptyList(), statusText = null, awaitingUser = false) }
+        if (rt.data.id == _activeSessionId.value) _activeUiState.value = rt.state.value
+        refreshSummaries()
+        scope.launch { persist(rt) }
+        launchRun(rt)
+        return true
+    }
+
+    /** Removes the latest user turn (and any answer after it) and returns its input for restoring to the composer. */
+    fun undoLastTurn(): RecalledTurn? {
+        val rt = currentRuntime()
+        if (rt.job?.isActive == true || rt.state.value.isRunning) return null
+        val messages = rt.data.messages
+        val lastUserIdx = messages.indexOfLast { it.role == MessageRole.USER && !it.isInternal }
+        if (lastUserIdx < 0) return null
+        val userMsg = messages[lastUserIdx]
+        val kept = messages.subList(0, lastUserIdx).toList()
+        val attachments = userMsg.attachedFileIds.mapNotNull { id ->
+            rt.data.files.firstOrNull { it.fileId == id }?.input
+        }
+        val text = userMsg.textContent.let { t ->
+            if (t == "请处理我附加的这些文件" && attachments.isNotEmpty()) "" else t
+        }
+        rt.data = rt.data.copy(messages = kept)
+        rt.state.update { it.copy(data = rt.data, draftParts = emptyList(), statusText = null, awaitingUser = false) }
+        if (rt.data.id == _activeSessionId.value) _activeUiState.value = rt.state.value
+        refreshSummaries()
+        scope.launch { persist(rt) }
+        return RecalledTurn(text, attachments)
     }
 
     private fun registerFiles(rt: Runtime, attachments: List<InputFileInfo>): List<StoredSessionFile> {

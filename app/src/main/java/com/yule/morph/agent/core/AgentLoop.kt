@@ -136,6 +136,7 @@ class AgentLoop(
 
                 onEvent(AgentLoopEvent.StatusChanged("正在思考…"))
 
+                val modelStartNs = System.nanoTime()
                 val turn = retry.execute(
                     runController = runController,
                     onRetry = { ev ->
@@ -170,6 +171,7 @@ class AgentLoop(
                     }
                 }
 
+                val modelElapsedMs = ((System.nanoTime() - modelStartNs) / 1_000_000L).coerceAtLeast(0L)
                 onEvent(AgentLoopEvent.DraftCleared)
 
                 if (turn.stopReason == StopReason.CONTENT_FILTER) {
@@ -272,7 +274,8 @@ class AgentLoop(
                 val msg = ChatMessage(
                     role = MessageRole.ASSISTANT,
                     parts = parts,
-                    usage = turn.usage ?: lastUsage
+                    usage = turn.usage ?: lastUsage,
+                    elapsedMs = modelElapsedMs
                 )
                 messages.add(msg)
                 persist()

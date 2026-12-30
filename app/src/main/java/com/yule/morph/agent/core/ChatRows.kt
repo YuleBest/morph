@@ -59,7 +59,8 @@ sealed interface ChatRow {
         val turnKey: String,
         val finalText: String,
         val isLive: Boolean,
-        val usage: TokenUsage?
+        val usage: TokenUsage?,
+        val elapsedMs: Long = 0L
     ) : ChatRow {
         override val key: String get() = "answer_$turnKey"
     }
@@ -170,12 +171,14 @@ object ChatRowsBuilder {
 
                     if (finalText.isNotBlank() || isLiveAnswer) {
                         val usage = if (!isActiveTurn) group.messages.lastOrNull { it.usage != null }?.usage else null
+                        val elapsedMs = if (!isActiveTurn) group.messages.sumOf { it.elapsedMs } else 0L
                         rows.add(
                             ChatRow.Answer(
                                 turnKey = turnKey,
                                 finalText = finalText,
                                 isLive = isLiveAnswer,
-                                usage = usage
+                                usage = usage,
+                                elapsedMs = elapsedMs
                             )
                         )
                     }

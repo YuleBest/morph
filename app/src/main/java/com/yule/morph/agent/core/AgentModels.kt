@@ -81,6 +81,7 @@ data class ChatMessage(
     val isInternal: Boolean = false, // internal reminders shown to model, hidden in chat UI
     val createdAt: Long = System.currentTimeMillis(),
     val usage: TokenUsage? = null,
+    val elapsedMs: Long = 0L, // wall-clock time spent waiting for the model round(s)
     val stopReasonLabel: String = "",
     val contextNote: String? = null // model-only context (e.g. time-gap hint), never shown in user bubble
 ) {

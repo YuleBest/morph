@@ -94,6 +94,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,6 +110,12 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.safeDrawing
@@ -159,6 +166,60 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 private val chatJson = Json { ignoreUnknownKeys = true }
+
+@Composable
+private fun AnswerActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun AnswerMetric(
+    icon: ImageVector,
+    contentDescription: String,
+    value: String
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(2.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+
+private fun formatElapsedDuration(ms: Long): String {
+    if (ms < 1000L) return "${ms}ms"
+    val totalSec = ms / 1000.0
+    if (totalSec < 60.0) return String.format(Locale.US, "%.1fs", totalSec)
+    val minutes = ms / 60_000L
+    val seconds = (ms / 1000L) % 60L
+    return "${minutes}m${seconds}s"
+}
 
 private fun parseArgsObject(raw: String): JsonObject =
     runCatching { chatJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
@@ -307,6 +368,10 @@ fun AgentChatScreen(
             delivery = deliveryState,
             showNotConfigured = !configured
         )
+    }
+
+    val latestTurnKey = remember(nonInternalMessages) {
+        nonInternalMessages.lastOrNull { it.role == MessageRole.USER }?.let { "turn_${it.id}" }
     }
 
     val anchor = remember { AgentScrollAnchorState() }
@@ -484,23 +549,77 @@ fun AgentChatScreen(
                                 textColor = MaterialTheme.colorScheme.onSurface
                             )
                             if (!row.isLive && row.finalText.isNotBlank()) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                                    TextButton(
-                                        onClick = {
-                                            clipboard.setText(AnnotatedString(row.finalText))
-                                            toast("已复制回复")
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                                val showTurnActions = row.turnKey == latestTurnKey && !uiState.isRunning && !uiState.awaitingUser
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text("复制回复", style = MaterialTheme.typography.labelSmall)
+                                        AnswerActionButton(
+                                            icon = Icons.Rounded.ContentCopy,
+                                            contentDescription = "复制回复",
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString(row.finalText))
+                                                toast("已复制回复")
+                                            }
+                                        )
+                                        if (showTurnActions) {
+                                            AnswerActionButton(
+                                                icon = Icons.Rounded.Refresh,
+                                                contentDescription = "重新回答",
+                                                onClick = {
+                                                    if (manager.regenerateLastAnswer()) {
+                                                        barsVisible = true
+                                                        toast("正在重新回答")
+                                                    } else {
+                                                        toast("当前无法重新回答")
+                                                    }
+                                                }
+                                            )
+                                            AnswerActionButton(
+                                                icon = Icons.AutoMirrored.Rounded.Undo,
+                                                contentDescription = "撤回",
+                                                onClick = {
+                                                    val recalled = manager.undoLastTurn()
+                                                    if (recalled != null) {
+                                                        composerText = recalled.text
+                                                        composerFiles = recalled.attachments
+                                                        barsVisible = true
+                                                        toast("已撤回，输入已放回输入框")
+                                                    } else {
+                                                        toast("当前无法撤回")
+                                                    }
+                                                }
+                                            )
+                                        }
                                     }
-                                    row.usage?.let { u ->
-                                        if (u.promptTokens > 0 || u.completionTokens > 0) {
-                                            Spacer(Modifier.width(10.dp))
-                                            Text(
-                                                text = "tokens 输入 ${u.promptTokens} · 输出 ${u.completionTokens}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Spacer(Modifier.weight(1f))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        row.usage?.let { u ->
+                                            if (u.promptTokens > 0 || u.completionTokens > 0) {
+                                                AnswerMetric(
+                                                    icon = Icons.Rounded.ArrowUpward,
+                                                    contentDescription = "输入 tokens",
+                                                    value = u.promptTokens.toString()
+                                                )
+                                                AnswerMetric(
+                                                    icon = Icons.Rounded.ArrowDownward,
+                                                    contentDescription = "输出 tokens",
+                                                    value = u.completionTokens.toString()
+                                                )
+                                            }
+                                        }
+                                        if (row.elapsedMs > 0) {
+                                            AnswerMetric(
+                                                icon = Icons.Rounded.Timer,
+                                                contentDescription = "回答耗时",
+                                                value = formatElapsedDuration(row.elapsedMs)
                                             )
                                         }
                                     }

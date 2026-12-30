@@ -98,6 +98,24 @@ class ChatRowsBuilderTest {
     }
 
     @Test
+    fun answerElapsedMsSumsAllModelRoundsOfTurn() {
+        val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("你好")))
+        val a1 = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(ChatPart.Tool("t1", "get_current_time", "{}", outputJson = "{}")),
+            elapsedMs = 700L
+        )
+        val a2 = ChatMessage(
+            role = MessageRole.ASSISTANT,
+            parts = listOf(ChatPart.Text("你好！")),
+            elapsedMs = 1300L
+        )
+        val rows = ChatRowsBuilder.build(listOf(u, a1, a2), false, false, emptyList(), null, false)
+        val answer = rows.filterIsInstance<ChatRow.Answer>().single()
+        assertEquals(2000L, answer.elapsedMs)
+    }
+
+    @Test
     fun thinkingAndToolsStayInterleavedInOriginalOrderInsideOneSegment() {
         val u = ChatMessage(role = MessageRole.USER, parts = listOf(ChatPart.Text("查一下")))
         val m = ChatMessage(
