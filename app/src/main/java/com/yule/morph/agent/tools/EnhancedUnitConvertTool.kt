@@ -69,19 +69,19 @@ class EnhancedUnitConvertTool : AgentTool {
     private val fullUnitCatalogText: String by lazy {
         buildString {
             UnitConverter.standardCategories.forEach { cat ->
-                appendLine("${cat.id}（${cat.label}）：" + cat.items.joinToString(", ") { "${it.id}(${it.shortLabel})" })
+                appendLine("${cat.id}（${cat.label}）：" + cat.items.joinToString(",") { it.id })
             }
             extraCategories.forEach { (id, label, units) ->
-                appendLine("$id（$label）：" + units.joinToString(", ") { "${it.id}(${it.shortLabel})" })
+                appendLine("$id（$label）：" + units.joinToString(",") { it.id })
             }
         }.trim()
     }
 
     override val name: String = "unit_convert"
     override val description: String =
-        "精确单位换算工具（禁止心算替代）。覆盖长度/面积/体积/重量/温度/速度/压强/功率/数据量/时间时长/角度/能量12类。" +
-            "fromUnit 和 toUnit 必须严格使用下方完整清单里的单位 id（例如重量千克用 kg、克用 g、马力用 hp；数据量 MB 与 MiB 不同）。" +
-            "只处理标准单位互转，若还要乘倍数请配合 calculate。\n【完整可用分类与单位 id 清单（id(符号)）】\n$fullUnitCatalogText"
+        "精确单位换算（禁止心算替代）。覆盖 12 类：长度/面积/体积/重量/温度/速度/压强/功率/数据量/时间时长/角度/能量。" +
+            "fromUnit/toUnit 必须使用下方单位 id（大小写敏感，如 kg、g、hp、MB 与 MiB 不同）。只做标准单位互转，乘倍数请配合 calculate。\n" +
+            fullUnitCatalogText
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -89,14 +89,14 @@ class EnhancedUnitConvertTool : AgentTool {
             put("category", buildJsonObject {
                 put("type", "string")
                 put("enum", buildJsonArray { allCategoryIds.forEach { add(JsonPrimitive(it)) } })
-                put("description", "单位分类 id（见工具描述清单）")
+                put("description", "分类 id（见工具描述）")
             })
             put("value", buildJsonObject {
                 put("type", "string")
-                put("description", "十进制数字字符串，如 1.5、-40、1024")
+                put("description", "十进制数字，如 1.5、-40")
             })
-            put("fromUnit", buildJsonObject { put("type", "string"); put("description", "源单位 id（必须用清单中的 id）") })
-            put("toUnit", buildJsonObject { put("type", "string"); put("description", "目标单位 id（必须用清单中的 id）") })
+            put("fromUnit", buildJsonObject { put("type", "string"); put("description", "源单位 id") })
+            put("toUnit", buildJsonObject { put("type", "string"); put("description", "目标单位 id") })
         })
         put("required", buildJsonArray { listOf("category", "value", "fromUnit", "toUnit").forEach { add(JsonPrimitive(it)) } })
     }

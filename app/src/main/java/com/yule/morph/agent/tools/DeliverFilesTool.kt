@@ -30,13 +30,11 @@ class DeliverFilesTool : AgentTool {
     override val name: String = "deliver_files"
 
     override val description: String =
-        "正式向用户交付文件。当后台转换任务已完成（SUCCEEDED）并准备交给用户结果时调用。" +
-            "传入最终要交付给用户的 taskIds（来自 submit_conversion_jobs 或 await_tasks 返回的真实任务 ID），可附一句交付说明 note。" +
-            "被标记的文件会在对话结束后集中显示在聊天最底部的交付托盘里（带打开/分享按钮）。" +
-            "只交付用户要的成功产物；失败的中间任务、重试淘汰的旧任务不要放进去。纯文字/换算问答没有文件时不要调用。"
+        "正式向用户交付文件。任务已完成（SUCCEEDED）时传入最终要交付的 taskIds（来自 submit_conversion_jobs 或 await_tasks），可附 note。" +
+            "交付物会集中显示在对话最底部交付托盘；只交付成功产物，纯文字问答没有文件时不要调用。"
 
     override val systemPromptHint: String =
-        "文件转换完成后用 deliver_files 标记最终成功任务的 taskIds 交付给用户；交付物会在对话最底部托盘展示"
+        "文件转换完成后用 deliver_files 交付最终成功任务的 taskIds；交付物在对话最底部托盘展示"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -44,16 +42,16 @@ class DeliverFilesTool : AgentTool {
             put("taskIds", buildJsonObject {
                 put("type", "array")
                 put("items", buildJsonObject { put("type", "string") })
-                put("description", "已成功完成的任务 ID 列表（必须是 SUCCEEDED 状态），可包含多个任务")
+                put("description", "已成功（SUCCEEDED）的任务 ID 列表")
             })
             put("fileIds", buildJsonObject {
                 put("type", "array")
                 put("items", buildJsonObject { put("type", "string") })
-                put("description", "可选：需要直接回传给用户的会话原始附件编号（如 f1）。一般只用于用户明确要回原文件时")
+                put("description", "可选：直接回传的原始附件编号（如 f1）")
             })
             put("note", buildJsonObject {
                 put("type", "string")
-                put("description", "可选：简短交付备注，展示在交付托盘顶部，例如「两张图都已转为 WebP，体积更小」")
+                put("description", "可选：简短交付备注")
             })
         })
     }

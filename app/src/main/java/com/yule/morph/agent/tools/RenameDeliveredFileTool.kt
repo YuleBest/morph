@@ -15,23 +15,22 @@ class RenameDeliveredFileTool : AgentTool {
     override val name: String = "rename_delivered_file"
 
     override val description: String =
-        "重命名已生成的任务交付产物文件名（保留原扩展名，同时更新底层文件和交付记录）。" +
-            "ref 传 deliver_files 返回中的 uri（最准确），或任务 taskId（多产物任务可用 taskId:序号，序号从 1 开始）。" +
-            "newName 传新文件名（可不带扩展名）。不要用于重命名用户原始上传的附件。"
+        "重命名已生成的交付产物文件名（保留原扩展名，同步更新文件与交付记录）。" +
+            "ref 传 deliver_files 返回的 uri 或 taskId（多产物用 taskId:序号，从 1 开始）；newName 可不带扩展名。不要用于原始附件。"
 
     override val systemPromptHint: String =
-        "用户要求修改交付文件名时调用 rename_delivered_file（ref 传产物 uri 或 taskId，newName 传新文件名）；改名成功后若底部交付托盘尚未刷新，可再次调用 deliver_files 交付该任务"
+        "用户要求修改交付文件名时调用 rename_delivered_file；托盘未刷新时可再次 deliver_files"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
             put("ref", buildJsonObject {
                 put("type", "string")
-                put("description", "目标产物定位：deliver_files 返回的 uri、taskId 或 taskId:序号")
+                put("description", "deliver_files 返回的 uri、taskId 或 taskId:序号")
             })
             put("newName", buildJsonObject {
                 put("type", "string")
-                put("description", "新文件名（可省略扩展名，会自动保留原扩展名）")
+                put("description", "新文件名（可省略扩展名）")
             })
         })
         put("required", buildJsonArray { add(JsonPrimitive("ref")); add(JsonPrimitive("newName")) })

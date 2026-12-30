@@ -20,18 +20,17 @@ class CalculateTool : AgentTool {
     override val name: String = "calculate"
 
     override val description: String =
-        "高精度数学计算工具（验算首选）。用于计算任意加减乘除、倍数/比例、乘方、开方、百分比等数学表达式。" +
-            "只要回答涉及计算得出的数字（例如「1.75 倍光速是多少公里每秒」可传表达式 \"1.75 * 299792.458\"），都必须调用本工具验算，禁止心算。"
+        "高精度数学计算（验算首选）：加减乘除、倍数/比例、乘方、开方、百分比等。回答涉及计算得出的数字时必须调用本工具验算，禁止心算。"
 
     override val systemPromptHint: String =
-        "算术、倍数、比例、乘方、单位换算推导出的最终乘除数值必须用 calculate 工具验算，严禁用心算给出结果"
+        "算术、倍数、比例、乘方必须用 calculate 验算，严禁心算"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
             put("expression", buildJsonObject {
                 put("type", "string")
-                put("description", "数学表达式字符串，如 \"1.75 * 299792.458\"、\"(120 - 30) / 120 * 100\" 或 \"sqrt(144)\"。支持 + - * / % ^ 括号，函数 sqrt/abs/min/max，常量 pi/e，科学计数法如 2.9979e5")
+                put("description", "数学表达式，如 \"1.75 * 299792.458\"、\"sqrt(144)\"；支持 + - * / % ^ 括号、sqrt/abs/min/max、pi/e、科学计数法")
             })
         })
         put("required", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("expression"))))

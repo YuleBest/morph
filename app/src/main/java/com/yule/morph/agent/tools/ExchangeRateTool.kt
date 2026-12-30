@@ -32,73 +32,70 @@ class ExchangeRateTool(
     override val isNetworkTool: Boolean = true
 
     override val description: String =
-        "查询在线汇率（Frankfurter 免费央行/官方参考中间价，支持 250+ 币种含主流加密货币与贵金属 XAU 等）。" +
-            "支持最新汇率、指定历史日期汇率、时间序列（from/to + group 周/月降采样）、币种列表与数据源列表；" +
-            "传入 amount 会直接算好换算金额返回。仅查询参考汇率，非实时盘口价。"
+        "查询在线汇率（Frankfurter 央行参考中间价，250+ 币种含加密货币与 XAU）。支持最新、历史日期、时间序列、币种与数据源列表；传 amount 直接算好换算金额。非实时盘口价。"
 
     override val systemPromptHint: String =
-        "用户问汇率/外币换算（如 100 美元合多少人民币、某历史日汇率、近一月汇率走势）时调用 exchange_rate（需联网工具）；" +
-            "若返回 code=NETWORK_DISABLED，明确提醒用户当前「禁用联网工具」已开启，请其去「设置 → AI 助手（BYOK）」关闭该开关后再试，严禁编造汇率"
+        "汇率/外币换算调 exchange_rate；若返回 NETWORK_DISABLED，提醒用户到「设置 → AI 助手（BYOK）」关闭「禁用联网工具」后再试，严禁编造汇率"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
             put("mode", buildJsonObject {
                 put("type", "string")
-                put("description", "查询模式：latest（最新，默认）、historical（指定历史日期）、series（时间序列）、currencies（可用币种列表）、providers（数据源列表或单来源详情）")
+                put("description", "latest（默认）/historical/series/currencies/providers")
             })
             put("amount", buildJsonObject {
                 put("type", "string")
-                put("description", "可选：要换算的金额数值（如 \"100\"），工具会精确计算 convertedAmount 返回；不传只查汇率")
+                put("description", "可选换算金额，如 \"100\"，返回 convertedAmount")
             })
             put("base", buildJsonObject {
                 put("type", "string")
-                put("description", "基准/源币种 ISO 代码，如 CNY、USD、EUR、JPY、GBP，或贵金属 XAU、加密货币 BTC；默认 CNY")
+                put("description", "基准币种代码，如 CNY、USD、XAU、BTC；默认 CNY")
             })
             put("quotes", buildJsonObject {
                 put("type", "array")
                 put("items", buildJsonObject { put("type", "string") })
-                put("description", "目标币种代码数组，如 [\"USD\",\"EUR\"]（也可传逗号分隔字符串）；默认 USD（若 base 为 USD 则默认 CNY）")
+                put("description", "目标币种数组，如 [\"USD\"]；默认 USD（base=USD 时默认 CNY）")
             })
             put("date", buildJsonObject {
                 put("type", "string")
-                put("description", "指定汇率日期 YYYY-MM-DD（历史查询用，数据最早回溯至 1948 年；最新模式传入则查该日）")
+                put("description", "历史日期 YYYY-MM-DD")
             })
             put("from", buildJsonObject {
                 put("type", "string")
-                put("description", "时间序列起始日期 YYYY-MM-DD（mode=series 用；不传默认 30 天前）")
+                put("description", "时间序列起始日期 YYYY-MM-DD，默认 30 天前")
             })
             put("to", buildJsonObject {
                 put("type", "string")
-                put("description", "时间序列结束日期 YYYY-MM-DD（可选，默认今天）")
+                put("description", "时间序列结束日期 YYYY-MM-DD，默认今天")
             })
             put("group", buildJsonObject {
                 put("type", "string")
-                put("description", "时间序列降采样粒度：week（按周）或 month（按月），省略则按日")
+                put("description", "序列粒度：week/month，省略按日")
             })
             put("providers", buildJsonObject {
                 put("type", "string")
-                put("description", "可选：限定混合汇率贡献来源的 key（如 ECB 或逗号分隔多个来源 key），省略则默认所有来源混合")
+                put("description", "可选：限定来源 key（如 ECB），默认全部混合")
             })
             put("provider", buildJsonObject {
                 put("type", "string")
-                put("description", "可选：用该来源专用路由直查（/v2/providers/{provider}/rates，如 ECB 或 NBP.B），适合查特定央行官方表")
+                put("description", "可选：来源专用路由直查，如 ECB、NBP.B")
             })
             put("expandProviders", buildJsonObject {
                 put("type", "boolean")
-                put("description", "可选：为每行汇率附带各贡献来源明细（Frankfurter expand=providers 参数），默认 false")
+                put("description", "可选：附带各来源明细，默认 false")
             })
             put("scopeAll", buildJsonObject {
                 put("type", "boolean")
-                put("description", "mode=currencies 时可选：true 返回全部范围（含历史/退市货币等 scope=all），默认 false")
+                put("description", "currencies 模式返回全部范围，默认 false")
             })
             put("providerKey", buildJsonObject {
                 put("type", "string")
-                put("description", "mode=providers 时可选：传入来源 key（如 ECB）查询该来源详情与覆盖币种列表")
+                put("description", "providers 模式：来源 key，如 ECB")
             })
             put("format", buildJsonObject {
                 put("type", "string")
-                put("description", "可选：请求响应格式 json（默认）、csv 或 ndjson（大段时间序列推荐 ndjson）；最终统一解析为结构化 JSON 行返回")
+                put("description", "可选响应格式 json（默认）/csv/ndjson")
             })
         })
     }

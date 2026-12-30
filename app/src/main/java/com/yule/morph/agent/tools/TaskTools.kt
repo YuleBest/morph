@@ -148,8 +148,7 @@ object TaskToolSupport {
 class GetTaskStatusTool : AgentTool {
     override val name: String = "get_task_status"
     override val description: String =
-        "查询转换任务的实时状态、进度、实际生效参数与产物信息。传入 taskIds 按 ID 精确查询；当用户问「刚才那个转好了没」或不记得 taskIds 时，" +
-            "taskIds 传空数组 [] 即可返回当前活跃任务与最近任务列表（最多 12 条）。只查询不会修改任务。"
+        "查询转换任务的状态、进度、实际生效参数与产物信息。传 taskIds 精确查询；taskIds 传 [] 返回活跃与最近任务（最多 12 条）。只读。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -157,7 +156,7 @@ class GetTaskStatusTool : AgentTool {
             put("taskIds", buildJsonObject {
                 put("type", "array")
                 put("items", buildJsonObject { put("type", "string") })
-                put("description", "要查询的任务 ID 列表；传空数组查询最近/活跃任务")
+                put("description", "任务 ID 列表；传 [] 查询最近/活跃任务")
             })
         })
     }
@@ -186,8 +185,7 @@ class GetTaskStatusTool : AgentTool {
 class CancelTasksTool : AgentTool {
     override val name: String = "cancel_tasks"
     override val description: String =
-        "按 taskIds 立即取消正在排队或正在运行的后台转换任务（强杀对应子进程并标记为已取消，用户之后可在任务页重试）。" +
-            "只有在用户明确要求取消、停止或撤销这些任务时才调用；不要随意取消用户其他不相关的任务。调用前可先 get_task_status 确认要取消的对象。"
+        "按 taskIds 取消排队或运行中的后台任务。只有用户明确要求取消时才调用；调用前可先 get_task_status 确认对象。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")

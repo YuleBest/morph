@@ -85,17 +85,17 @@ private fun jobsParametersSchema(): JsonObject = buildJsonObject {
     put("properties", buildJsonObject {
         put("jobs", buildJsonObject {
             put("type", "array")
-            put("description", "转换任务项列表，每项对应一个预设与若干会话文件")
+            put("description", "转换任务项列表")
             put("items", buildJsonObject {
                 put("type", "object")
                 put("properties", buildJsonObject {
-                    put("presetId", stringProp("目标预设 id，可通过 search_presets 或 get_preset_schema 查询"))
-                    put("fileIds", stringArrayProp("输入引用列表（可混用）：会话附件编号如 f1；已成功任务 taskId（自动展开全部产物，可多任务合并/逐个处理）；或 taskId:序号（如 <taskId>:2 取第 2 个产物，从 1 开始）"))
+                    put("presetId", stringProp("目标预设 id"))
+                    put("fileIds", stringArrayProp("输入引用：f1、taskId 或 taskId:序号"))
                     put("options", buildJsonObject {
                         put("type", "object")
-                        put("description", "预设参数，可通过 get_preset_schema 查询支持项与示例")
+                        put("description", "预设参数，用 get_preset_schema 查询")
                     })
-                    put("outputBaseName", stringProp("可选，输出文件名（不含扩展名）"))
+                    put("outputBaseName", stringProp("输出文件名（不含扩展名）"))
                 })
                 put("required", requiredArray("presetId", "fileIds"))
             })
@@ -107,14 +107,14 @@ private fun jobsParametersSchema(): JsonObject = buildJsonObject {
 internal class InspectFilesTool : AgentTool {
     override val name: String = "inspect_files"
     override val description: String =
-        "识别当前会话附加文件的真实格式（读取文件头魔数而非只看后缀），返回文件大小、检测格式以及每个文件兼容的转换目标预设。当用户附加文件后，在规划转换前优先调用。"
+        "识别会话附加文件的真实格式（读文件头魔数），返回大小、检测格式与兼容目标预设。附文件后规划转换前优先调用。"
     override val systemPromptHint: String =
-        "文件编号 f1/f2 只能来自会话附件列表或工具返回，禁止编造。"
+        "fileIds 只能来自会话附件列表或工具返回，禁止编造。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
-            put("fileIds", stringArrayProp("输入引用列表（可混用）：会话附件编号如 f1；已成功任务 taskId（自动展开全部产物，可多任务合并/逐个处理）；或 taskId:序号（如 <taskId>:2 取第 2 个产物，从 1 开始）"))
+            put("fileIds", stringArrayProp("输入引用：f1、taskId 或 taskId:序号"))
         })
         put("required", requiredArray("fileIds"))
     }
@@ -152,13 +152,13 @@ internal class InspectFilesTool : AgentTool {
 internal class GetPresetSchemaTool : AgentTool {
     override val name: String = "get_preset_schema"
     override val description: String =
-        "查询一个或多个转换目标预设的详细参数说明、示例参数、最小输入文件数与源格式白名单。在规划 options 前调用。"
+        "批量查询目标预设的参数说明、示例参数、最小输入文件数与源格式白名单。规划 options 前调用。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
-            put("presetIds", stringArrayProp("目标预设 id 列表，如 image_jpg、pdf_merge"))
-            put("presetId", stringProp("单个目标预设 id（可选，兼容写法）"))
+            put("presetIds", stringArrayProp("目标预设 id 列表"))
+            put("presetId", stringProp("单个预设 id（兼容写法）"))
         })
     }
 
@@ -210,7 +210,7 @@ internal class GetPresetSchemaTool : AgentTool {
 internal class SearchPresetsTool : AgentTool {
     override val name: String = "search_presets"
     override val description: String =
-        "按关键词搜索可用的转换目标预设，返回预设 id、名称与说明。不确定预设 id 时先搜索。"
+        "按关键词搜索转换目标预设，返回预设 id、名称与说明。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -254,19 +254,19 @@ internal class SearchPresetsTool : AgentTool {
 internal class ConvertBaseTool : AgentTool {
     override val name: String = "convert_base"
     override val description: String =
-        "进制转换，支持 2–36 进制；不传 toRadix 时同时返回 2/8/10/16 进制结果。"
+        "进制转换（2–36 进制）；不传 toRadix 时返回 2/8/10/16 进制结果。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
-            put("input", stringProp("待转换的数字字符串，如 255"))
+            put("input", stringProp("待转换数字字符串，如 255"))
             put("fromRadix", buildJsonObject {
                 put("type", "integer")
-                put("description", "源进制，2–36，如 10、16")
+                put("description", "源进制 2–36")
             })
             put("toRadix", buildJsonObject {
                 put("type", "integer")
-                put("description", "目标进制，2–36；不传则返回 2/8/10/16 进制结果")
+                put("description", "目标进制 2–36，不传返回 2/8/10/16 进制")
             })
         })
         put("required", requiredArray("input", "fromRadix"))
@@ -355,22 +355,22 @@ internal class ConvertBaseTool : AgentTool {
 internal class ConvertTimestampTool : AgentTool {
     override val name: String = "convert_timestamp"
     override val description: String =
-        "时间戳与日期时间互转：数字输入按 Unix 时间戳解析，其他输入按日期时间字符串解析。"
+        "时间戳与日期时间互转：数字按 Unix 时间戳解析，其他按日期时间字符串解析。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
-            put("input", stringProp("时间戳或日期时间字符串，如 0、1700000000、2024-01-01 12:00:00"))
+            put("input", stringProp("时间戳或日期时间，如 1700000000、2024-01-01 12:00:00"))
             put("unit", buildJsonObject {
                 put("type", "string")
                 put("enum", buildJsonArray {
                     listOf("auto", "seconds", "millis").forEach { add(JsonPrimitive(it)) }
                 })
-                put("description", "时间戳单位，默认 auto（按位数自动判断）")
+                put("description", "时间戳单位，默认 auto")
             })
             put("utc", buildJsonObject {
                 put("type", "boolean")
-                put("description", "是否按 UTC 输出与解析，默认 false（本地时区）")
+                put("description", "是否用 UTC，默认 false（本地时区）")
             })
         })
         put("required", requiredArray("input"))
@@ -432,7 +432,7 @@ internal class ConvertTimestampTool : AgentTool {
 internal class ValidatePlanTool : AgentTool {
     override val name: String = "validate_plan"
     override val description: String =
-        "对一批转换计划做纯本地预检（不真正执行）：检查预设存在、文件编号有效、源格式兼容、最小文件数与参数合法性，返回修正建议与任务摘要。复杂任务在 submit_conversion_jobs 之前可先调用自查。"
+        "对转换计划做纯本地预检（不执行）：检查预设、文件编号、源格式兼容、最小文件数与参数合法性，返回修正建议。复杂任务提交前可先自查。"
 
     override fun parametersSchema(): JsonObject = jobsParametersSchema()
 
@@ -460,7 +460,7 @@ internal class SubmitConversionJobsTool(
 ) : AgentTool {
     override val name: String = "submit_conversion_jobs"
     override val description: String =
-        "将经过确认的转换计划提交到 Morph 后台转换队列执行。系统会先自动做本地预检，预检失败不会入队而是返回错误供你修正参数或预设；预检通过且需要确认时会先请用户确认。"
+        "将转换计划提交到后台转换队列。会先自动本地预检，失败返回错误供修正；需要确认时先请用户确认。"
 
     override fun parametersSchema(): JsonObject = jobsParametersSchema()
 
@@ -489,12 +489,12 @@ internal class SubmitConversionJobsTool(
 internal class AwaitTasksTool : AgentTool {
     override val name: String = "await_tasks"
     override val description: String =
-        "在本地等待一批已入队的后台转换任务完成并返回产物保存路径、大小或失败原因。等待期间不消耗模型 token。若超时未完成，可以告知用户任务继续在后台运行，或最多再调用一次本工具等待。"
+        "等待一批已入队任务完成，返回产物路径、大小或失败原因。等待不消耗 token；超时可告知用户后台继续，或最多再等一次。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
-            put("taskIds", stringArrayProp("已提交任务返回的任务 id 列表"))
+            put("taskIds", stringArrayProp("任务 id 列表"))
             put("timeoutSec", buildJsonObject {
                 put("type", "integer")
                 put("description", "最长等待秒数，默认 60，范围 5–300")
@@ -524,7 +524,7 @@ internal class AwaitTasksTool : AgentTool {
 internal class AskUserTool : AgentTool {
     override val name: String = "ask_user"
     override val description: String =
-        "当缺少关键信息或需要在多个方案中选择而无法合理推断时，向用户提问。可附带建议选项。用户回答后会作为工具结果返回给你。不要为可以通过默认值合理处理的小事频繁提问。"
+        "缺少关键信息或需在多个方案中选择且无法推断时向用户提问，可附建议选项。小事用默认值不要频繁问。"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
@@ -535,14 +535,14 @@ internal class AskUserTool : AgentTool {
                     put("type", "object")
                     put("properties", buildJsonObject {
                         put("id", stringProp("问题编号，如 q1"))
-                        put("question", stringProp("向用户提出的问题"))
-                        put("options", stringArrayProp("可选，建议选项列表"))
+                        put("question", stringProp("问题内容"))
+                        put("options", stringArrayProp("可选建议选项"))
                         put("selection_type", buildJsonObject {
                             put("type", "string")
                             put("enum", buildJsonArray {
                                 listOf("text", "single", "multi").forEach { add(JsonPrimitive(it)) }
                             })
-                            put("description", "回答类型：text 文本 / single 单选 / multi 多选")
+                            put("description", "回答类型：text/single/multi")
                         })
                     })
                     put("required", requiredArray("id", "question"))

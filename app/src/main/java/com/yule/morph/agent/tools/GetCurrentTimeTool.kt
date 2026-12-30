@@ -22,18 +22,17 @@ class GetCurrentTimeTool(
     override val name: String = "get_current_time"
 
     override val description: String =
-        "获取当前真实的日期与时间（精确到秒，含星期、本地时区偏移、Unix 秒/毫秒时间戳）。" +
-            "用于判断「现在几点」「今年/今天/本周是哪一天」等需要当前时间的问题，不要凭训练记忆猜测当前年份日期。"
+        "获取当前真实日期与时间（含星期、时区偏移、Unix 时间戳）。涉及「现在/今年/今天」等相对日期时先调用，不要凭记忆猜测。"
 
     override val systemPromptHint: String =
-        "涉及当前时间或「今年/今天/现在/本月」等相对日期时先调 get_current_time（默认放行），不要凭记忆猜当前年份日期"
+        "涉及当前时间或「今年/今天/现在/本月」等相对日期时先调 get_current_time，不要凭记忆猜日期"
 
     override fun parametersSchema(): JsonObject = buildJsonObject {
         put("type", "object")
         put("properties", buildJsonObject {
             put("timezone", buildJsonObject {
                 put("type", "string")
-                put("description", "可选：IANA 时区 ID（如 Asia/Shanghai、UTC、America/New_York），省略则使用本机当前时区")
+                put("description", "可选 IANA 时区 ID（如 Asia/Shanghai、UTC），省略用本机时区")
             })
         })
     }
