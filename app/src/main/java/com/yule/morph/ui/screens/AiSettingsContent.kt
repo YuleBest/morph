@@ -115,6 +115,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
     val immersiveEnabled by AiSettingsRepository.immersiveScrollEnabled.collectAsState()
     val immersiveTopBar by AiSettingsRepository.immersiveHideTopBar.collectAsState()
     val immersiveInput by AiSettingsRepository.immersiveHideInput.collectAsState()
+    val immersiveBottomBar by AiSettingsRepository.immersiveHideBottomBar.collectAsState()
     val networkToolsVisible by AiSettingsRepository.networkToolsVisible.collectAsState()
     val reasoningDefaultExpanded by AiSettingsRepository.reasoningDefaultExpanded.collectAsState()
     val agentBottomTabEnabled by AiSettingsRepository.agentBottomTabEnabled.collectAsState()
@@ -713,7 +714,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
         ) {
             M3SegmentedSwitchItem(
                 index = 0,
-                count = 5,
+                count = 6,
                 title = "浏览内容时自动收起栏位",
                 summary = if (immersiveEnabled) "已开启：向上滑屏（往下看内容）时顶栏向上、输入框向下收起；向下滑屏或回到底部恢复" else "默认关闭。开启后顶栏与输入框悬浮在对话上方，收起后不留空隙",
                 checked = immersiveEnabled,
@@ -721,7 +722,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 1,
-                count = 5,
+                count = 6,
                 title = "收起顶栏",
                 summary = if (immersiveTopBar) "滚动收起时隐藏顶部栏位" else "滚动收起时保持顶栏显示",
                 checked = immersiveTopBar,
@@ -730,7 +731,7 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 2,
-                count = 5,
+                count = 6,
                 title = "收起输入区域",
                 summary = if (immersiveInput) "滚动收起时隐藏底部输入框区域" else "滚动收起时保持输入区域显示",
                 checked = immersiveInput,
@@ -739,15 +740,24 @@ internal fun AiSettingsPanel(onOpenAgent: () -> Unit) {
             )
             M3SegmentedSwitchItem(
                 index = 3,
-                count = 5,
+                count = 6,
+                title = "收起底栏",
+                summary = if (immersiveBottomBar) "Agent 页收起输入区域时同时隐藏底部导航栏" else "Agent 页收起输入区域时保持底部导航栏显示",
+                checked = immersiveBottomBar,
+                onCheckedChange = { AiSettingsRepository.setImmersiveHideBottomBar(it) },
+                enabled = immersiveEnabled && immersiveInput
+            )
+            M3SegmentedSwitchItem(
+                index = 4,
+                count = 6,
                 title = "在底栏显示入口",
                 summary = if (agentBottomTabEnabled) "已开启：底部导航栏中间（第 3 个标签）显示 Agent 入口" else "已关闭：底栏恢复 4 个标签，仍可通过首页入口卡或下方按钮进入 Morph Agent",
                 checked = agentBottomTabEnabled,
                 onCheckedChange = { AiSettingsRepository.setAgentBottomTabEnabled(it) }
             )
             M3SegmentedSwitchItem(
-                index = 4,
-                count = 5,
+                index = 5,
+                count = 6,
                 title = "展示“回到底部”按钮",
                 summary = if (showBackToBottomButton) "开启：有未读新内容时在对话右下角显示回到底部 / 交付文件悬浮按钮" else "已关闭：不再显示右下角悬浮回到底部按钮（上滑阅读更干净）",
                 checked = showBackToBottomButton,

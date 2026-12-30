@@ -38,6 +38,7 @@ object AiSettingsRepository {
     private const val KEY_IMMERSIVE_ENABLED = "immersive_scroll_enabled"
     private const val KEY_IMMERSIVE_TOP_BAR = "immersive_hide_top_bar"
     private const val KEY_IMMERSIVE_INPUT = "immersive_hide_input"
+    private const val KEY_IMMERSIVE_BOTTOM_BAR = "immersive_hide_bottom_bar"
     private const val KEY_NETWORK_TOOLS_VISIBLE = "network_tools_visible"
     private const val KEY_REASONING_DEFAULT_EXPANDED = "reasoning_default_expanded"
     private const val KEY_AGENT_BOTTOM_TAB = "agent_bottom_tab_enabled"
@@ -135,6 +136,9 @@ object AiSettingsRepository {
     private val _immersiveHideInput = MutableStateFlow(true)
     val immersiveHideInput: StateFlow<Boolean> = _immersiveHideInput.asStateFlow()
 
+    private val _immersiveHideBottomBar = MutableStateFlow(true)
+    val immersiveHideBottomBar: StateFlow<Boolean> = _immersiveHideBottomBar.asStateFlow()
+
     private val _networkToolsVisible = MutableStateFlow(true)
     val networkToolsVisible: StateFlow<Boolean> = _networkToolsVisible.asStateFlow()
 
@@ -202,6 +206,7 @@ object AiSettingsRepository {
         _immersiveScrollEnabled.value = prefs.getBoolean(KEY_IMMERSIVE_ENABLED, false)
         _immersiveHideTopBar.value = prefs.getBoolean(KEY_IMMERSIVE_TOP_BAR, true)
         _immersiveHideInput.value = prefs.getBoolean(KEY_IMMERSIVE_INPUT, true)
+        _immersiveHideBottomBar.value = prefs.getBoolean(KEY_IMMERSIVE_BOTTOM_BAR, true)
         _networkToolsVisible.value = prefs.getBoolean(KEY_NETWORK_TOOLS_VISIBLE, true)
         _reasoningDefaultExpanded.value = prefs.getBoolean(KEY_REASONING_DEFAULT_EXPANDED, false)
         _agentBottomTabEnabled.value = prefs.getBoolean(KEY_AGENT_BOTTOM_TAB, true)
@@ -548,6 +553,11 @@ object AiSettingsRepository {
     fun setImmersiveHideInput(value: Boolean) {
         _immersiveHideInput.value = value
         prefs.edit().putBoolean(KEY_IMMERSIVE_INPUT, value).apply()
+    }
+
+    fun setImmersiveHideBottomBar(value: Boolean) {
+        _immersiveHideBottomBar.value = value
+        prefs.edit().putBoolean(KEY_IMMERSIVE_BOTTOM_BAR, value).apply()
     }
 
     fun setNetworkToolsVisible(value: Boolean) {

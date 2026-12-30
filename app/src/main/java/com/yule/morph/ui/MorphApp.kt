@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -12,6 +13,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -219,6 +222,8 @@ private fun MainTabsScaffold(
     onSettingsSectionConsumed: () -> Unit
 ) {
     val showAgentTab by AiSettingsRepository.agentBottomTabEnabled.collectAsState()
+    val immersiveHideBottomBar by AiSettingsRepository.immersiveHideBottomBar.collectAsState()
+    var agentBottomBarHidden by remember { mutableStateOf(false) }
     val tabs = remember(showAgentTab) {
         if (showAgentTab) MorphTab.entries else MorphTab.entries.filterNot { it == MorphTab.AGENT }
     }
@@ -307,7 +312,8 @@ private fun MainTabsScaffold(
                         onBack = { selectTab(MorphTab.CONVERT) },
                         onOpenAiSettings = onOpenAiSettingsTab,
                         onOpenTasks = { selectTab(MorphTab.TASKS) },
-                        isTabMode = true
+                        isTabMode = true,
+                        onBottomBarHiddenChange = { agentBottomBarHidden = it }
                     )
                     MorphTab.TASKS -> TasksScreen()
                     MorphTab.SETTINGS -> SettingsScreen(
@@ -321,10 +327,17 @@ private fun MainTabsScaffold(
         }
         // Read pagerState.currentPage directly so swipe gestures immediately highlight the active tab icon.
         val bottomSelected = tabs.getOrNull(pagerState.currentPage) ?: tabs.first()
-        MorphBottomBar(
-            selectedTab = bottomSelected,
-            onSelectTab = { tab -> selectTab(tab) },
-            showAgentTab = showAgentTab
-        )
+        val hideBottomNav = immersiveHideBottomBar && agentBottomBarHidden && bottomSelected == MorphTab.AGENT
+        AnimatedVisibility(
+            visible = !hideBottomNav,
+            enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(200))
+        ) {
+            MorphBottomBar(
+                selectedTab = bottomSelected,
+                onSelectTab = { tab -> selectTab(tab) },
+                showAgentTab = showAgentTab
+            )
+        }
     }
 }

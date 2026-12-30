@@ -67,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -432,7 +433,8 @@ fun AgentChatScreen(
     onBack: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenTasks: () -> Unit,
-    isTabMode: Boolean = false
+    isTabMode: Boolean = false,
+    onBottomBarHiddenChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -449,6 +451,7 @@ fun AgentChatScreen(
     val immersiveEnabled by AiSettingsRepository.immersiveScrollEnabled.collectAsState()
     val immersiveTopBar by AiSettingsRepository.immersiveHideTopBar.collectAsState()
     val immersiveInput by AiSettingsRepository.immersiveHideInput.collectAsState()
+    val immersiveBottomBar by AiSettingsRepository.immersiveHideBottomBar.collectAsState()
     val showBackToBottomButton by AiSettingsRepository.showBackToBottomButton.collectAsState()
     val processDefaultExpanded by AiSettingsRepository.processDefaultExpanded.collectAsState()
     val reasoningDefaultExpanded by AiSettingsRepository.reasoningDefaultExpanded.collectAsState()
@@ -640,6 +643,9 @@ fun AgentChatScreen(
 
     val hideTopTarget = immersiveEnabled && immersiveTopBar && !barsVisible
     val hideInputTarget = immersiveEnabled && immersiveInput && !barsVisible && !isImeVisible
+    val hideBottomBarTarget = hideInputTarget && immersiveBottomBar
+    LaunchedEffect(hideBottomBarTarget) { onBottomBarHiddenChange(hideBottomBarTarget) }
+    DisposableEffect(Unit) { onDispose { onBottomBarHiddenChange(false) } }
     val topBarOffsetPx by animateFloatAsState(
         targetValue = if (hideTopTarget) -(topBarHeightPx.takeIf { it > 0 } ?: 360).toFloat() else 0f,
         animationSpec = tween(240, easing = FastOutSlowInEasing),
